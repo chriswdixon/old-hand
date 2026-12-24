@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Set up Old Hand</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/setup.css">
+</head>
+<body>
+<h1>Set up this device</h1>
+<p>Your Mac encrypts everything it sends to tablets. This device needs the Mac's certificate first. You only do this once.</p>
+<p><a class="button" href="/old-hand.cer">Get the certificate</a></p>
+
+<div id="ios">
+  <h2>iPad and iPhone</h2>
+  <ol>
+    <li>Tap the button above in Safari and allow the download. Older versions go straight to the install screen.</li>
+    <li>Open Settings. Tap <b>Profile Downloaded</b>, or look in General for Profiles or VPN &amp; Device Management.</li>
+    <li>Before you install it, tap <b>More Details</b>, open the certificate and compare its SHA-256 fingerprint with the one in the Pair a Device window on your Mac. If they differ, stop.</li>
+    <li>Tap <b>Install</b>.</li>
+    <li>On iOS 10.3 or later, go to General &gt; About &gt; <b>Certificate Trust Settings</b> and switch on Old Hand.</li>
+  </ol>
+</div>
+<div id="android">
+  <h2>Android</h2>
+  <ol>
+    <li>Tap the button above to download the certificate.</li>
+    <li>In Settings, search for <b>CA certificate</b> and install the file you downloaded.</li>
+    <li>Find it under the user credentials in Settings and compare its SHA-256 fingerprint with the one in the Pair a Device window on your Mac. If they differ, remove it.</li>
+  </ol>
+</div>
+
+<h2>Then open your board</h2>
+<p><a class="button" href="{{address}}">{{address}}</a></p>
+<p>If you see a warning about the connection, the certificate is not trusted yet. Go back through the steps instead of continuing past it.</p>
+<p>For a full screen board, open that address first, then use Add to Home Screen.</p>
+<script src="/setup.js"></script>
+</body>
+</html>

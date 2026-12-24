@@ -45,6 +45,19 @@ Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and sa
 
 Themes: Bench, Chalk, Linen and Tide. For your own, pick **Custom** and write `~/Library/Application Support/OldHand/custom.css`. The class names are in [pad.css](Sources/OldHandCore/Web/pad.css). The board itself is `board.json` in the same folder.
 
+## Use HTTPS
+
+Old Hand uses plain HTTP until you choose **Use HTTPS** in the menu. That is fine on a home network you trust. Turn HTTPS on if you share the network.
+
+1. Choose **Use HTTPS**. Every paired tablet is forgotten, because its old key has crossed the network unencrypted.
+2. On the tablet, open the same `http://` address as before. It now shows setup steps, and nothing else.
+3. Install the certificate. Compare its SHA-256 fingerprint with the one in the Pair a Device window. This matters, because the certificate itself arrives over plain HTTP.
+4. Open the `https://` address and pair.
+
+Your Mac makes the certificate itself. The authority behind it signs that one certificate, and then its private key is deleted, so it can never vouch for another site. The certificate lasts a little over two years. When it runs out, or if you rename your Mac, Old Hand makes a new one and tablets install it again.
+
+On macOS 13 and 14, the certificate's key is also kept in your login keychain, and macOS may ask about it after you rebuild the app.
+
 ## Permissions
 
 macOS asks for these only when a button or widget needs them.
@@ -57,7 +70,7 @@ An unsigned local build gets a new identity each time you rebuild, so macOS forg
 
 ## Which devices work
 
-The pad page is written in ES5 with no CSS grid or custom properties, aiming at iOS 9 Safari and later. CI checks the syntax, but **it has not yet been tried on a real iOS 9 device**. If you have one, please open an issue and say how it went.
+The pad page is written in ES5 with no CSS grid or custom properties, aiming at iOS 9 Safari and later. CI checks the syntax, but **it has not yet been tried on a real iOS 9 device**, and neither has installing the HTTPS certificate. If you have one, please open an issue and say how it went.
 
 ## Security
 
@@ -65,7 +78,9 @@ The pad page is written in ES5 with no CSS grid or custom properties, aiming at 
 - A tablet can only press buttons that exist on your board. It never receives the shortcut, text or link behind a button.
 - The editor answers only to the Mac itself, with a key that changes every launch.
 - Requests from other websites, and hostnames that are not local, are refused.
-- **Traffic is plain HTTP.** Someone who can watch your network could copy a paired tablet's key and press your buttons. Use Old Hand on networks you trust, and do not put passwords in "Type some text" tiles.
+- **Traffic is plain HTTP unless you turn on HTTPS.** Without it, someone who can watch your network could copy a paired tablet's key and press your buttons.
+- With HTTPS on, tablets cannot fall back to HTTP. If HTTPS fails to start, they are refused.
+- Do not put passwords in "Type some text" tiles. They are saved as plain text on your Mac.
 
 The only request that leaves your network is for weather, to [Open-Meteo](https://open-meteo.com), and only if you add a weather tile. It sends the coordinates you typed.
 

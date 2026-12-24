@@ -1,18 +1,18 @@
 import AppKit
 import OldHandCore
 import ServiceManagement
-import SystemConfiguration
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let options: Options
     private let server: Server
     private let router: Router
+    private let https: HTTPS
     private var item: NSStatusItem!
     private var status = "Starting"
     private var pairingWindow: NSWindow?
 
-    init(options: Options, server: Server, router: Router) {
-        self.options = options; self.server = server; self.router = router
+    init(options: Options, server: Server, router: Router, https: HTTPS) {
+        self.https = https; self.options = options; self.server = server; self.router = router
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -28,32 +28,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.tell("\(name) is paired", "It can press the buttons on your board. Forget it any time from the editor.")
             }
         }
-        server.onState = { [weak self] state in
+        server.onState = { [weak self] port, state in
             DispatchQueue.main.async {
                 guard let self else { return }
                 switch state {
-                case .ready: self.status = "On at \(self.address)"
+                case .ready: self.refreshStatus()
                 case let .failed(error):
                     self.status = "Not running"
-                    self.tell("Old Hand cannot start", "Port \(self.options.port) is not available. Is another copy open?\n\n\(error.localizedDescription)")
+                    self.tell("Old Hand cannot start", "Port \(port) is not available. Is another copy open?\n\n\(error.localizedDescription)")
                 default: break
                 }
             }
         }
+        if options.https { try? https.certificates.setEnabled(true) }
+        // Set the rule before the plain port opens, and start HTTPS after it: its alerts would hold up the setup page.
+        router.requireSecure = https.isEnabled
         do { try server.start(port: options.port, loopbackOnly: options.loopback) } catch {
             status = "Not running"
             tell("Old Hand cannot start", "\(error)")
         }
+        if https.isEnabled { startHTTPS() }
     }
 
-    private var address: String {
-        let name = options.loopback ? "localhost" : (SCDynamicStoreCopyLocalHostName(nil) as String?).map { $0.lowercased() + ".local" } ?? "localhost"
-        return "http://\(name):\(options.port)"
+    private var plainAddress: String { "http://\(options.host):\(options.port)" }
+    private var address: String { https.isEnabled ? "https://\(options.host):\(options.securePort)" : plainAddress }
+
+    private func refreshStatus() {
+        status = https.isEnabled && router.secure == nil ? "HTTPS did not start" : "On at \(address)"
+    }
+
+    private func startHTTPS() {
+        do {
+            if try https.start() {
+                tell("Tablets need this Mac's certificate", "On each tablet, open \(plainAddress) and follow the steps. Then pair it again if it asks.\n\nThis certificate lasts about two years, or until you rename this Mac.")
+            }
+        } catch { tell("HTTPS did not start", "Tablets cannot connect until this is fixed or HTTPS is turned off.\n\n\((error as? BoardError)?.description ?? error.localizedDescription)") }
+        refreshStatus()
+    }
+
+    @objc private func toggleHTTPS() {
+        let turningOn = !https.isEnabled
+        let alert = NSAlert()
+        alert.messageText = turningOn ? "Use HTTPS?" : "Turn HTTPS off?"
+        alert.informativeText = turningOn
+            ? "Everything between your tablets and this Mac will be encrypted. Each tablet installs a certificate once, then pairs again."
+            : "Taps will travel unencrypted on your network. Every tablet has to pair again."
+        alert.addButton(withTitle: turningOn ? "Use HTTPS" : "Turn Off")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            // Keys that ever crossed the network in the clear stop working here.
+            try server.queue.sync { try router.store.forget(nil); router.pairing.close() }
+            pairingWindow?.close()
+            try https.certificates.setEnabled(turningOn)
+        } catch { tell("Could not change HTTPS", error.localizedDescription); return }
+        if turningOn { startHTTPS() } else { https.stop() }
+        refreshStatus()
     }
 
     /// Plan B for networks that block .local names.
     private var numericAddress: String? {
-        guard !options.loopback else { return nil }
+        // A certificate names this Mac, not its number, so there is no plan B with HTTPS.
+        guard !options.loopback, !https.isEnabled else { return nil }
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0 else { return nil }
         defer { freeifaddrs(list) }
@@ -74,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         add(menu, "Pair a Device...", #selector(pair))
         add(menu, "Edit Board...", #selector(edit))
+        add(menu, "Use HTTPS", #selector(toggleHTTPS)).state = https.isEnabled ? .on : .off
         menu.addItem(.separator())
         if !AXIsProcessTrusted() { add(menu, "Allow Keyboard Control...", #selector(askAccessibility)) }
         if Bundle.main.bundleIdentifier != nil {
@@ -98,7 +136,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let link = NSTextField(labelWithString: address)
         link.font = .systemFont(ofSize: 20, weight: .semibold)
         link.isSelectable = true
-        let backup = NSTextField(labelWithString: numericAddress.map { "If that does not load, try \($0)" } ?? "")
+        let backup = NSTextField(labelWithString: https.isEnabled ? "New tablet? Install the certificate first, from \(plainAddress)"
+            : numericAddress.map { "If that does not load, try \($0)" } ?? "")
         backup.textColor = .secondaryLabelColor
         backup.isSelectable = true
         let digits = NSTextField(labelWithString: String(code.prefix(3)) + " " + String(code.suffix(3)))
@@ -107,7 +146,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let note = NSTextField(labelWithString: "This code works once, for the next five minutes.")
         note.textColor = .secondaryLabelColor
 
-        let stack = NSStackView(views: [title, link, backup, digits, note])
+        var views = [title, link, backup, digits, note]
+        if https.isEnabled, let print = https.certificates.fingerprint {
+            let pairs = print.split(separator: " ")
+            let half = NSTextField(wrappingLabelWithString: "Certificate SHA-256\n" + pairs.prefix(16).joined(separator: " ") + "\n" + pairs.suffix(16).joined(separator: " "))
+            half.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+            half.alignment = .center
+            views.append(half)
+        }
+        let stack = NSStackView(views: views)
         stack.orientation = .vertical
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 24, left: 36, bottom: 28, right: 36)

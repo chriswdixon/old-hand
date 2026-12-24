@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 @testable import OldHandCore
 
@@ -172,5 +173,64 @@ struct Rig {
         #expect(status("GET / HTTP/1.1\r\nContent-Length: 99999999999999999999\r\n\r\n") == 413)
         #expect(status("GET http://x/ HTTP/1.1\r\n\r\n") == 400)
         #expect(status(String(repeating: "a", count: 17000)) == 431)
+    }
+}
+
+@Suite struct HTTPSTests {
+    func evaluate(_ certificate: SecCertificate, anchor: Data, host: String) throws -> Bool {
+        var trust: SecTrust?
+        SecTrustCreateWithCertificates(certificate, SecPolicyCreateSSL(true, host as CFString), &trust)
+        let made = try #require(trust), root = try #require(SecCertificateCreateWithData(nil, anchor as CFData))
+        SecTrustSetAnchorCertificates(made, [root] as CFArray)
+        SecTrustSetAnchorCertificatesOnly(made, true)
+        return SecTrustEvaluateWithError(made, nil)
+    }
+
+    @Test func appleAcceptsTheCertificateForThisMacOnly() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("oldhand-" + UUID().uuidString)
+        let certificates = CertificateStore(directory: folder)
+        #expect(!certificates.isEnabled)
+        #expect(try certificates.prepare(host: "Test-Mac.local"))
+        #expect(try !certificates.prepare(host: "test-mac.local"), "kept while still good")
+
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("tls").path)
+        #expect(Set(names) == ["identity.p12", "authority.der", "host"], "the authority's private key must be gone")
+
+        var certificate: SecCertificate?
+        SecIdentityCopyCertificate(try certificates.identity(), &certificate)
+        let leaf = try #require(certificate), first = try #require(certificates.authority)
+        let root = try #require(SecCertificateCreateWithData(nil, first as CFData))
+        #expect(SecCertificateCopySubjectSummary(root) as String? == "Old Hand on test-mac.local")
+        #expect(SecCertificateCopySubjectSummary(leaf) as String? == "test-mac.local")
+        #expect(try evaluate(leaf, anchor: first, host: "test-mac.local"))
+        #expect(try !evaluate(leaf, anchor: first, host: "example.com"))
+
+        #expect(try certificates.prepare(host: "renamed.local"), "a renamed Mac needs a new one")
+        #expect(certificates.authority != first)
+        #expect(throws: BoardError.self) { try certificates.prepare(host: "a.local,DNS:example.com") }
+    }
+
+    @Test func plainHTTPOnlyOffersSetup() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        rig.router.requireSecure = true
+        #expect(rig.send("GET", "/").status == 500, "refused, not downgraded, when HTTPS failed to start")
+        #expect(rig.send("GET", "/api/board", headers: headers).status == 403)
+        rig.router.secure = .init(host: "mac.local", port: 7443, authority: Data("cert".utf8))
+        let page = String(decoding: rig.send("GET", "/").body, as: UTF8.self)
+        #expect(page.contains("https://mac.local:7443/"))
+        #expect(!page.contains("{{"))
+        #expect(rig.send("GET", "/old-hand.cer").body == Data("cert".utf8))
+        #expect(rig.send("GET", "/setup.css").status == 200)
+        for path in ["/pad.js", "/api/board", "/api/state"] { #expect(rig.send("GET", path, headers: headers).status == 403) }
+        rig.machine.performed = []
+        let code = rig.pairing.open()
+        #expect(rig.send("POST", "/api/pair", #"{"code":"\#(code)"}"#).status == 403)
+        #expect(rig.pairing.isOpen)
+        #expect(rig.send("POST", "/api/press", #"{"tile":"safari"}"#, headers: headers).status == 403)
+        #expect(rig.machine.performed.isEmpty)
+
+        let secure = Request(method: "GET", path: "/api/board", headers: headers.merging(["host": "mac.local:7443", "origin": "https://mac.local:7443"]) { $1 })
+        #expect(rig.router.handle(secure, loopback: false, secure: true).status == 200)
+        #expect(rig.router.handle(secure, loopback: false, secure: false).status == 403)
     }
 }

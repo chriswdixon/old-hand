@@ -4,8 +4,8 @@ import OldHandCore
 setvbuf(stdout, nil, _IOLBF, 0)
 
 struct Options {
-    var port: UInt16 = 7420
-    var loopback = false, headless = false, dryRun = false
+    var port: UInt16 = 7420, securePort: UInt16 = 7443
+    var https = false, loopback = false, headless = false, dryRun = false
     var directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("OldHand")
 
     init(_ arguments: [String]) {
@@ -15,6 +15,10 @@ struct Options {
             case "--port":
                 guard let port = rest.popFirst().flatMap(UInt16.init), port > 0 else { Options.fail("--port needs a number") }
                 self.port = port
+            case "--https-port":
+                guard let port = rest.popFirst().flatMap(UInt16.init), port > 0 else { Options.fail("--https-port needs a number") }
+                securePort = port
+            case "--https": https = true
             case "--data-dir":
                 guard let path = rest.popFirst() else { Options.fail("--data-dir needs a path") }
                 directory = URL(fileURLWithPath: path)
@@ -23,7 +27,8 @@ struct Options {
             case "--dry-run": dryRun = true
             case "--help":
                 print("""
-                Usage: OldHand [--port 7420] [--data-dir PATH] [--loopback] [--headless] [--dry-run]
+                Usage: OldHand [--port 7420] [--https] [--https-port 7443] [--data-dir PATH] [--loopback] [--headless] [--dry-run]
+                  --https      turn HTTPS on, as the menu does, and leave it on
                   --loopback   listen on this Mac only
                   --headless   no menu bar item; print a pairing code and editor link instead
                   --dry-run    print actions instead of doing them
@@ -34,6 +39,7 @@ struct Options {
                 if flag.hasPrefix("--") { Options.fail("unknown option \(flag)") }
             }
         }
+        if port == securePort { Options.fail("--port and --https-port must differ") }
     }
 
     static func fail(_ text: String) -> Never {
@@ -49,23 +55,29 @@ do { store = try Store(directory: options.directory) } catch { Options.fail("can
 let machine: Machine = options.dryRun ? DryMachine() : MacMachine()
 let router = Router(store: store, pairing: Pairing(), machine: machine, web: WebFiles.directory)
 let server = Server(router: router)
+let https = HTTPS(options: options, server: server, router: router)
 
 if options.headless {
-    server.onState = { state in
+    server.onState = { port, state in
         switch state {
-        case .ready:
+        case .ready where port == options.port:
             print("pad    http://localhost:\(options.port)/")
             print("code   \(router.pairing.open())")
+            if let secure = router.secure { print("https  https://\(secure.host):\(secure.port)/") }
             print("editor http://localhost:\(options.port)/edit#\(router.adminToken)")
-        case let .failed(error): Options.fail("cannot listen on port \(options.port): \(error)")
+        case let .failed(error): Options.fail("cannot listen on port \(port): \(error)")
         default: break
         }
     }
-    do { try server.start(port: options.port, loopbackOnly: options.loopback) } catch { Options.fail("\(error)") }
+    do {
+        if options.https { try https.certificates.setEnabled(true) }
+        if https.isEnabled { _ = try https.start() }
+        try server.start(port: options.port, loopbackOnly: options.loopback)
+    } catch { Options.fail("\(error)") }
     dispatchMain()
 } else {
     let app = NSApplication.shared
-    let delegate = AppDelegate(options: options, server: server, router: router)
+    let delegate = AppDelegate(options: options, server: server, router: router, https: https)
     app.delegate = delegate
     app.setActivationPolicy(.accessory)
     withExtendedLifetime(delegate) { app.run() }

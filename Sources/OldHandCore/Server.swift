@@ -1,20 +1,31 @@
 import Foundation
 import Network
+import Security
 
-/// One listener, one serial queue. The router and store are only touched on that queue.
+/// One serial queue for every listener. The router and store are only touched on that queue.
 public final class Server {
     public let queue = DispatchQueue(label: "oldhand.server")
     private let router: Router
-    private var listener: NWListener?
+    private var listeners: [UInt16: NWListener] = [:]
     private var open: [ObjectIdentifier: Client] = [:]
     private static let maxClients = 64
-    public var onState: ((NWListener.State) -> Void)?
+    public var onState: ((UInt16, NWListener.State) -> Void)?
 
     public init(router: Router) { self.router = router }
 
-    public func start(port: UInt16, loopbackOnly: Bool) throws {
+    /// Pass an identity to serve HTTPS on this port.
+    public func start(port: UInt16, loopbackOnly: Bool, identity: SecIdentity? = nil) throws {
         guard let endpointPort = NWEndpoint.Port(rawValue: port) else { throw BoardError("Bad port.") }
-        let parameters = NWParameters.tcp
+        let parameters: NWParameters
+        if let identity {
+            guard let secIdentity = sec_identity_create(identity) else { throw BoardError("Could not use this Mac's certificate.") }
+            let tls = NWProtocolTLS.Options()
+            sec_protocol_options_set_local_identity(tls.securityProtocolOptions, secIdentity)
+            sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
+            parameters = NWParameters(tls: tls)
+        } else {
+            parameters = .tcp
+        }
         parameters.allowLocalEndpointReuse = true
         let listener: NWListener
         if loopbackOnly {
@@ -23,20 +34,25 @@ public final class Server {
         } else {
             listener = try NWListener(using: parameters, on: endpointPort)
         }
-        listener.stateUpdateHandler = { [weak self] in self?.onState?($0) }
-        listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+        listener.stateUpdateHandler = { [weak self] in self?.onState?(port, $0) }
+        listener.newConnectionHandler = { [weak self] in self?.accept($0, secure: identity != nil) }
         listener.start(queue: queue)
-        self.listener = listener
+        listeners[port] = listener
     }
 
-    public func stop() {
-        listener?.cancel()
+    /// Also hangs up on everyone, so no connection outlives a change of rules.
+    public func stop(port: UInt16) {
+        listeners.removeValue(forKey: port)?.cancel()
+        dropClients()
+    }
+
+    public func dropClients() {
         queue.async { self.open.values.forEach { $0.close() } }
     }
 
-    private func accept(_ connection: NWConnection) {
+    private func accept(_ connection: NWConnection, secure: Bool) {
         guard open.count < Self.maxClients else { connection.cancel(); return }
-        let client = Client(connection, router: router, queue: queue)
+        let client = Client(connection, router: router, queue: queue, secure: secure)
         let key = ObjectIdentifier(client)
         open[key] = client
         client.onClose = { [weak self] in self?.open[key] = nil }
@@ -56,13 +72,14 @@ public final class Server {
         private let connection: NWConnection
         private let router: Router
         private let queue: DispatchQueue
+        private let secure: Bool
         private var buffer = Data()
         private var idle: DispatchWorkItem?
         private var closed = false
         var onClose: (() -> Void)?
 
-        init(_ connection: NWConnection, router: Router, queue: DispatchQueue) {
-            self.connection = connection; self.router = router; self.queue = queue
+        init(_ connection: NWConnection, router: Router, queue: DispatchQueue, secure: Bool) {
+            self.connection = connection; self.router = router; self.queue = queue; self.secure = secure
         }
 
         func start() {
@@ -110,7 +127,7 @@ public final class Server {
             case let .complete(request, consumed):
                 buffer = Data(buffer.dropFirst(consumed))
                 touch()
-                let response = router.handle(request, loopback: Server.isLoopback(connection.endpoint))
+                let response = router.handle(request, loopback: Server.isLoopback(connection.endpoint), secure: secure)
                 let keep = !finished && request.headers["connection"]?.lowercased() != "close"
                 send(response, keepAlive: keep, includeBody: request.method != "HEAD")
             }

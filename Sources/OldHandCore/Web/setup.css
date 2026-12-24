@@ -1,0 +1,8 @@
+* { box-sizing: border-box; }
+body { max-width: 640px; margin: 0 auto; padding: 32px 20px 60px; background: #f3ead7; color: #20302b; font: 17px/1.5 "Avenir Next", "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+h1 { margin: 0 0 8px; font-size: 34px; line-height: 1.15; letter-spacing: -0.02em; }
+h2 { margin: 36px 0 8px; font-size: 21px; }
+li { margin-bottom: 10px; }
+.button { display: inline-block; max-width: 100%; padding: 13px 20px; border-radius: 8px; background: #1f4037; color: #f3ead7; font-weight: 600; text-decoration: none; word-wrap: break-word; }
+.button:focus { outline: 3px solid #2673c9; outline-offset: 2px; }
+.gone { display: none; }

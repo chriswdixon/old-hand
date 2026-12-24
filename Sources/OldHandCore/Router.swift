@@ -43,6 +43,15 @@ public final class Router {
     private let web: URL
     public var onPaired: ((String) -> Void)?
 
+    public struct Secure {
+        public let host: String, port: UInt16, authority: Data
+        public init(host: String, port: UInt16, authority: Data) { self.host = host; self.port = port; self.authority = authority }
+    }
+    /// While this is on, plain HTTP gives tablets the setup page and nothing else.
+    public var requireSecure = false
+    /// Nil with requireSecure on means HTTPS failed to start. Tablets are then refused, not downgraded.
+    public var secure: Secure?
+
     public init(store: Store, pairing: Pairing, machine: Machine, web: URL) {
         self.store = store; self.pairing = pairing; self.machine = machine; self.web = web
     }
@@ -52,22 +61,29 @@ public final class Router {
         "/pad.css": ("pad.css", "text/css; charset=utf-8"),
         "/pad.js": ("pad.js", "application/javascript; charset=utf-8"),
         "/icons.js": ("icons.js", "application/javascript; charset=utf-8"),
+        "/setup.css": ("setup.css", "text/css; charset=utf-8"),
+        "/setup.js": ("setup.js", "application/javascript; charset=utf-8"),
         "/edit": ("edit.html", "text/html; charset=utf-8"),
         "/edit.css": ("edit.css", "text/css; charset=utf-8"),
         "/edit.js": ("edit.js", "application/javascript; charset=utf-8"),
     ]
 
-    public func handle(_ request: Request, loopback: Bool) -> Response {
+    public func handle(_ request: Request, loopback: Bool, secure isSecure: Bool = false) -> Response {
         guard let host = request.headers["host"], Self.isLocalHost(host) else {
             return .error(403, "Open Old Hand by its .local name or its IP address.")
         }
-        if let origin = request.headers["origin"], origin.lowercased() != "http://" + host.lowercased() {
+        if let origin = request.headers["origin"], origin.lowercased() != (isSecure ? "https://" : "http://") + host.lowercased() {
             return .error(403, "Requests from other sites are refused.")
         }
         let editing = request.path.hasPrefix("/edit") || request.path.hasPrefix("/api/admin/")
         if editing && !loopback { return .error(403, "The editor only opens on the Mac itself.") }
 
-        if request.method == "GET" || request.method == "HEAD" {
+        let reading = request.method == "GET" || request.method == "HEAD"
+        if requireSecure {
+            if reading, let response = setup(request.path, asPage: request.path == "/setup" || (request.path == "/" && !isSecure && !loopback)) { return response }
+            if !isSecure && !loopback { return .error(403, "This Mac only talks to tablets over HTTPS.") }
+        }
+        if reading {
             if request.path == "/custom.css" {
                 return Response(type: "text/css; charset=utf-8", body: (try? Data(contentsOf: store.customCSS)) ?? Data())
             }
@@ -83,6 +99,24 @@ public final class Router {
             return .error(401, "This device is not paired.")
         }
         return pad(request)
+    }
+
+    private func setup(_ path: String, asPage: Bool) -> Response? {
+        if asPage {
+            guard let secure else { return .error(500, "HTTPS did not start. Check the Old Hand menu on your Mac.") }
+            guard let page = try? String(contentsOf: web.appendingPathComponent("setup.html"), encoding: .utf8) else { return .error(500, "Missing setup.html.") }
+            // The host was checked when the certificate was made: letters, digits, dots and hyphens only.
+            let filled = page.replacingOccurrences(of: "{{address}}", with: "https://\(secure.host):\(secure.port)/")
+            return Response(type: "text/html; charset=utf-8", body: Data(filled.utf8))
+        }
+        switch path {
+        case "/old-hand.cer":
+            return secure.map { Response(type: "application/x-x509-ca-cert", body: $0.authority) }
+        case "/setup.css", "/setup.js":
+            guard let (name, type) = Self.files[path], let data = try? Data(contentsOf: web.appendingPathComponent(name)) else { return nil }
+            return Response(type: type, body: data)
+        default: return nil
+        }
     }
 
     /// Only names that cannot be pointed at this Mac from outside. This is what stops DNS rebinding.
