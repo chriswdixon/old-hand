@@ -1,0 +1,148 @@
+import AppKit
+import OldHandCore
+import ServiceManagement
+import SystemConfiguration
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let options: Options
+    private let server: Server
+    private let router: Router
+    private var item: NSStatusItem!
+    private var status = "Starting"
+    private var pairingWindow: NSWindow?
+
+    init(options: Options, server: Server, router: Router) {
+        self.options = options; self.server = server; self.router = router
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "hand.tap", accessibilityDescription: "Old Hand")
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+
+        router.onPaired = { [weak self] name in
+            DispatchQueue.main.async {
+                self?.pairingWindow?.close()
+                self?.tell("\(name) is paired", "It can press the buttons on your board. Forget it any time from the editor.")
+            }
+        }
+        server.onState = { [weak self] state in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch state {
+                case .ready: self.status = "On at \(self.address)"
+                case let .failed(error):
+                    self.status = "Not running"
+                    self.tell("Old Hand cannot start", "Port \(self.options.port) is not available. Is another copy open?\n\n\(error.localizedDescription)")
+                default: break
+                }
+            }
+        }
+        do { try server.start(port: options.port, loopbackOnly: options.loopback) } catch {
+            status = "Not running"
+            tell("Old Hand cannot start", "\(error)")
+        }
+    }
+
+    private var address: String {
+        let name = options.loopback ? "localhost" : (SCDynamicStoreCopyLocalHostName(nil) as String?).map { $0.lowercased() + ".local" } ?? "localhost"
+        return "http://\(name):\(options.port)"
+    }
+
+    /// Plan B for networks that block .local names.
+    private var numericAddress: String? {
+        guard !options.loopback else { return nil }
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0 else { return nil }
+        defer { freeifaddrs(list) }
+        for pointer in sequence(first: list, next: { $0?.pointee.ifa_next }) {
+            guard let entry = pointer?.pointee, let socket = entry.ifa_addr, socket.pointee.sa_family == UInt8(AF_INET),
+                  String(cString: entry.ifa_name).hasPrefix("en") else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(socket, socklen_t(socket.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let text = String(cString: host)
+            if !text.hasPrefix("169.254.") { return "http://\(text):\(options.port)" }
+        }
+        return nil
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menu.addItem(withTitle: status, action: nil, keyEquivalent: "")
+        menu.addItem(.separator())
+        add(menu, "Pair a Device...", #selector(pair))
+        add(menu, "Edit Board...", #selector(edit))
+        menu.addItem(.separator())
+        if !AXIsProcessTrusted() { add(menu, "Allow Keyboard Control...", #selector(askAccessibility)) }
+        if Bundle.main.bundleIdentifier != nil {
+            add(menu, "Open at Login", #selector(toggleLogin)).state = SMAppService.mainApp.status == .enabled ? .on : .off
+        }
+        add(menu, "Quit Old Hand", #selector(quit), key: "q")
+    }
+
+    @discardableResult
+    private func add(_ menu: NSMenu, _ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let entry = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        entry.target = self
+        menu.addItem(entry)
+        return entry
+    }
+
+    @objc private func pair() {
+        let code = server.queue.sync { router.pairing.open() }
+        pairingWindow?.close()
+
+        let title = NSTextField(labelWithString: "On your tablet, open this address:")
+        let link = NSTextField(labelWithString: address)
+        link.font = .systemFont(ofSize: 20, weight: .semibold)
+        link.isSelectable = true
+        let backup = NSTextField(labelWithString: numericAddress.map { "If that does not load, try \($0)" } ?? "")
+        backup.textColor = .secondaryLabelColor
+        backup.isSelectable = true
+        let digits = NSTextField(labelWithString: String(code.prefix(3)) + " " + String(code.suffix(3)))
+        digits.font = .monospacedDigitSystemFont(ofSize: 56, weight: .bold)
+        digits.setAccessibilityLabel("Pairing code " + code.map(String.init).joined(separator: " "))
+        let note = NSTextField(labelWithString: "This code works once, for the next five minutes.")
+        note.textColor = .secondaryLabelColor
+
+        let stack = NSStackView(views: [title, link, backup, digits, note])
+        stack.orientation = .vertical
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 24, left: 36, bottom: 28, right: 36)
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = "Pair a Device"
+        window.isReleasedWhenClosed = false
+        window.contentView = stack
+        window.setContentSize(stack.fittingSize)
+        window.center()
+        pairingWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func edit() {
+        NSWorkspace.shared.open(URL(string: "http://localhost:\(options.port)/edit#\(router.adminToken)")!)
+    }
+
+    @objc private func askAccessibility() {
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+    }
+
+    @objc private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+        } catch { tell("Could not change the login item", error.localizedDescription) }
+    }
+
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    private func tell(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+}

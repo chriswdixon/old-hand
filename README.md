@@ -1,0 +1,89 @@
+# Old Hand
+
+Put an old tablet back to work as a button board for your Mac. Old Hand is a small menu bar app. It serves a page of buttons and widgets to any browser on your network, and does what you tap.
+
+![A board with a clock, media keys, a microphone button and a volume slider](docs/board.jpg)
+
+Everything is free and MIT licensed. There is no account, no cloud service and no telemetry.
+
+## Install
+
+You need macOS 13 or later and the Xcode command line tools (`xcode-select --install`).
+
+```bash
+git clone https://github.com/chriswdixon/old-hand.git
+cd old-hand
+scripts/build-app.sh
+open dist
+```
+
+Drag **Old Hand** to Applications and open it. A hand appears in the menu bar.
+
+There is no prebuilt download yet, because the app is not notarized by Apple.
+
+## Pair a tablet
+
+1. Click the hand and choose **Pair a Device**.
+2. On the tablet, open the address it shows, such as `http://your-mac.local:7420`.
+3. Type the six digits.
+
+For a full screen board on an iPad, use Share > Add to Home Screen *before* you pair. iOS gives home screen pages their own storage, so a pairing made in Safari does not carry over. Set Auto-Lock to Never to keep the board lit.
+
+## Make it yours
+
+Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and save. Paired tablets update in about a second.
+
+| Buttons | Widgets |
+| --- | --- |
+| Play, next, previous | Clock, for any time zone |
+| Volume, mute speakers, mute microphone | Now playing (Music and Spotify) |
+| Open an app or a link | Volume slider |
+| Press a keyboard shortcut, type text | Timer |
+| Run a Shortcut from the Shortcuts app | Focus timer with breaks |
+| Dark mode, keep awake, lock, screen off, snip | CPU, memory and battery |
+| Go to another page | Weather |
+
+Themes: Bench, Chalk, Linen and Tide. For your own, pick **Custom** and write `~/Library/Application Support/OldHand/custom.css`. The class names are in [pad.css](Sources/OldHandCore/Web/pad.css). The board itself is `board.json` in the same folder.
+
+## Permissions
+
+macOS asks for these only when a button or widget needs them.
+
+- **Accessibility**: media keys, keyboard shortcuts, typing and locking.
+- **Automation**: now playing, and dark mode.
+- **Screen Recording**: the snip button.
+
+An unsigned local build gets a new identity each time you rebuild, so macOS forgets its permissions. If you have a signing certificate, build with `SIGN_ID="Your Identity" scripts/build-app.sh` to avoid that.
+
+## Which devices work
+
+The pad page is written in ES5 with no CSS grid or custom properties, aiming at iOS 9 Safari and later. CI checks the syntax, but **it has not yet been tried on a real iOS 9 device**. If you have one, please open an issue and say how it went.
+
+## Security
+
+- Pairing is closed until you open it from the menu. Each code works once, lasts five minutes, and dies after five wrong guesses.
+- A tablet can only press buttons that exist on your board. It never receives the shortcut, text or link behind a button.
+- The editor answers only to the Mac itself, with a key that changes every launch.
+- Requests from other websites, and hostnames that are not local, are refused.
+- **Traffic is plain HTTP.** Someone who can watch your network could copy a paired tablet's key and press your buttons. Use Old Hand on networks you trust, and do not put passwords in "Type some text" tiles.
+
+The only request that leaves your network is for weather, to [Open-Meteo](https://open-meteo.com), and only if you add a weather tile. It sends the coordinates you typed.
+
+## Develop
+
+```bash
+swift test
+swift run OldHand --headless --dry-run --loopback
+```
+
+Dry run prints each action instead of doing it. `OldHandCore` holds the server, the rules and the web pages. `OldHand` holds the parts that touch macOS. There are no dependencies.
+
+Keyboard shortcuts use US key positions, so some symbols land elsewhere on other layouts.
+
+## Credit
+
+The idea came from [dustyPad](https://dustypad.com), a polished commercial app that does this and more. Old Hand is a separate project with its own code, design and artwork, and is not affiliated with it. If you want something ready to download, go and buy theirs.
+
+## License
+
+[MIT](LICENSE)

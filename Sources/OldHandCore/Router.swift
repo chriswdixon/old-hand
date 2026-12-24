@@ -1,0 +1,188 @@
+import Foundation
+
+public struct NowPlaying: Codable, Equatable {
+    public var title: String, artist: String, playing: Bool
+    public init(title: String, artist: String, playing: Bool) {
+        self.title = title; self.artist = artist; self.playing = playing
+    }
+}
+
+public struct Weather: Codable, Equatable {
+    public var temperature: Double, code: Int, unit: String
+    public init(temperature: Double, code: Int, unit: String) {
+        self.temperature = temperature; self.code = code; self.unit = unit
+    }
+}
+
+public struct Snapshot: Codable {
+    /// 0 to 100. Nil when the current output has no software volume, as with many HDMI displays.
+    public var volume: Int?
+    public var muted = false
+    public var micMuted = false
+    public var awake = false
+    public var now: NowPlaying?
+    public var cpu: Int?
+    public var memory: Int?
+    public var battery: Int?
+    public var weather: [String: Weather] = [:]
+    public init() {}
+}
+
+/// Everything that touches the Mac sits behind this, so the router can be tested without one.
+public protocol Machine: AnyObject {
+    func perform(_ action: ActionKind, value: String?) throws
+    func setVolume(_ percent: Int) throws
+    func snapshot(for board: Board) -> Snapshot
+}
+
+public final class Router {
+    public let store: Store
+    public let pairing: Pairing
+    public let adminToken = Store.randomToken()
+    private let machine: Machine
+    private let web: URL
+    public var onPaired: ((String) -> Void)?
+
+    public init(store: Store, pairing: Pairing, machine: Machine, web: URL) {
+        self.store = store; self.pairing = pairing; self.machine = machine; self.web = web
+    }
+
+    private static let files: [String: (String, String)] = [
+        "/": ("pad.html", "text/html; charset=utf-8"),
+        "/pad.css": ("pad.css", "text/css; charset=utf-8"),
+        "/pad.js": ("pad.js", "application/javascript; charset=utf-8"),
+        "/icons.js": ("icons.js", "application/javascript; charset=utf-8"),
+        "/edit": ("edit.html", "text/html; charset=utf-8"),
+        "/edit.css": ("edit.css", "text/css; charset=utf-8"),
+        "/edit.js": ("edit.js", "application/javascript; charset=utf-8"),
+    ]
+
+    public func handle(_ request: Request, loopback: Bool) -> Response {
+        guard let host = request.headers["host"], Self.isLocalHost(host) else {
+            return .error(403, "Open Old Hand by its .local name or its IP address.")
+        }
+        if let origin = request.headers["origin"], origin.lowercased() != "http://" + host.lowercased() {
+            return .error(403, "Requests from other sites are refused.")
+        }
+        let editing = request.path.hasPrefix("/edit") || request.path.hasPrefix("/api/admin/")
+        if editing && !loopback { return .error(403, "The editor only opens on the Mac itself.") }
+
+        if request.method == "GET" || request.method == "HEAD" {
+            if request.path == "/custom.css" {
+                return Response(type: "text/css; charset=utf-8", body: (try? Data(contentsOf: store.customCSS)) ?? Data())
+            }
+            if let (name, type) = Self.files[request.path] {
+                guard let data = try? Data(contentsOf: web.appendingPathComponent(name)) else { return .error(500, "Missing \(name).") }
+                return Response(type: type, body: data)
+            }
+        }
+        if request.path.hasPrefix("/api/admin/") { return admin(request) }
+        if request.path == "/api/pair" { return request.method == "POST" ? pair(request) : .error(405, "Use POST.") }
+        guard request.path.hasPrefix("/api/") else { return .error(404, "Nothing here.") }
+        guard let token = request.headers["x-oldhand-token"], store.device(token: token) != nil else {
+            return .error(401, "This device is not paired.")
+        }
+        return pad(request)
+    }
+
+    /// Only names that cannot be pointed at this Mac from outside. This is what stops DNS rebinding.
+    static func isLocalHost(_ header: String) -> Bool {
+        var host = header.lowercased()
+        if host.hasPrefix("[") {
+            guard let close = host.firstIndex(of: "]") else { return false }
+            let inner = host[host.index(after: host.startIndex)..<close]
+            return !inner.isEmpty && inner.allSatisfy { $0.isHexDigit || $0 == ":" || $0 == "." }
+        }
+        if let colon = host.lastIndex(of: ":") { host = String(host[..<colon]) }
+        if host == "localhost" || (host.hasSuffix(".local") && host.count > 6) { return true }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 4 && parts.allSatisfy { UInt8($0) != nil }
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, _ request: Request) -> T? {
+        try? JSONDecoder().decode(type, from: request.body)
+    }
+
+    private func pair(_ request: Request) -> Response {
+        struct Body: Decodable { let code: String; let name: String? }
+        guard let body = decode(Body.self, request) else { return .error(400, "Send a code.") }
+        guard pairing.isOpen else { return .error(403, "Pairing is closed. Choose Pair a Device in the menu on your Mac.") }
+        guard pairing.redeem(body.code) else {
+            return .error(403, pairing.isOpen ? "That code is not right." : "Too many tries. Start again from the menu on your Mac.")
+        }
+        do {
+            let name = body.name ?? "Tablet"
+            let token = try store.addDevice(name: name)
+            onPaired?(name)
+            return .json(["token": token])
+        } catch { return .error(500, "Could not save this device: \(error.localizedDescription)") }
+    }
+
+    private struct State: Encodable {
+        let revision: Int
+        let time: Double
+        /// Seconds from UTC for each clock tile. Old Safari has no time zone data of its own.
+        let clocks: [String: Int]
+        let machine: Snapshot
+    }
+
+    private func pad(_ request: Request) -> Response {
+        switch (request.method, request.path) {
+        case ("GET", "/api/board"):
+            struct Body: Encodable { let revision: Int; let board: Board }
+            return .json(Body(revision: store.revision, board: store.board.redacted()))
+        case ("GET", "/api/state"):
+            let date = Date()
+            var clocks: [String: Int] = [:]
+            for tile in store.board.pages.flatMap(\.tiles) where tile.kind == .clock {
+                let zone = tile.value.flatMap(TimeZone.init(identifier:)) ?? .current
+                clocks[tile.id] = zone.secondsFromGMT(for: date)
+            }
+            return .json(State(revision: store.revision, time: date.timeIntervalSince1970 * 1000,
+                               clocks: clocks, machine: machine.snapshot(for: store.board)))
+        case ("POST", "/api/press"):
+            struct Body: Decodable { let tile: String }
+            guard let body = decode(Body.self, request), let tile = store.board.tile(body.tile),
+                  let action = tile.action, tile.kind == .button, action != .page else {
+                return .error(404, "That button is gone.")
+            }
+            return attempt { try machine.perform(action, value: tile.value) }
+        case ("POST", "/api/volume"):
+            struct Body: Decodable { let level: Int }
+            guard let body = decode(Body.self, request), (0...100).contains(body.level) else { return .error(400, "Send a level from 0 to 100.") }
+            return attempt { try machine.setVolume(body.level) }
+        default:
+            return .error(404, "Nothing here.")
+        }
+    }
+
+    private func attempt(_ work: () throws -> Void) -> Response {
+        do { try work(); return .json(["ok": true]) } catch let error as BoardError { return .error(422, error.description) }
+        catch { return .error(500, error.localizedDescription) }
+    }
+
+    private struct DeviceInfo: Encodable { let id: String; let name: String; let pairedAt: Double }
+    private struct AdminBody: Encodable {
+        let board: Board, devices: [DeviceInfo], themes: [String]
+    }
+
+    private func admin(_ request: Request) -> Response {
+        guard request.headers["x-oldhand-admin"] == adminToken else {
+            return .error(401, "This editor link has expired. Open the editor from the Old Hand menu.")
+        }
+        switch (request.method, request.path) {
+        case ("GET", "/api/admin/board"):
+            let devices = store.devices.map { DeviceInfo(id: $0.id, name: $0.name, pairedAt: $0.pairedAt.timeIntervalSince1970 * 1000) }
+            return .json(AdminBody(board: store.board, devices: devices, themes: Board.themes))
+        case ("PUT", "/api/admin/board"):
+            guard let board = decode(Board.self, request) else { return .error(400, "That is not a board.") }
+            return attempt { try store.save(board) }
+        case ("POST", "/api/admin/forget"):
+            struct Body: Decodable { let id: String }
+            guard let body = decode(Body.self, request) else { return .error(400, "Send a device id.") }
+            return attempt { try store.forget(body.id) }
+        default:
+            return .error(404, "Nothing here.")
+        }
+    }
+}

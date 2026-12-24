@@ -1,0 +1,176 @@
+import Foundation
+import Testing
+@testable import OldHandCore
+
+final class FakeMachine: Machine {
+    var performed: [(ActionKind, String?)] = []
+    var volume = 0
+    func perform(_ action: ActionKind, value: String?) throws { performed.append((action, value)) }
+    func setVolume(_ percent: Int) throws { volume = percent }
+    func snapshot(for board: Board) -> Snapshot { Snapshot() }
+}
+
+struct Rig {
+    let machine = FakeMachine(), pairing = Pairing()
+    let store: Store, router: Router
+    init() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("oldhand-" + UUID().uuidString)
+        store = try Store(directory: folder)
+        router = Router(store: store, pairing: pairing, machine: machine, web: WebFiles.directory)
+    }
+    func send(_ method: String, _ path: String, _ body: String = "", headers: [String: String] = [:], loopback: Bool = false) -> Response {
+        router.handle(Request(method: method, path: path, headers: ["host": "mac.local:7420"].merging(headers) { $1 }, body: Data(body.utf8)), loopback: loopback)
+    }
+    func paired() throws -> [String: String] { ["x-oldhand-token": try store.addDevice(name: "Test")] }
+}
+
+@Suite struct PairingTests {
+    @Test func closedUntilOpenedAndSingleUse() {
+        let pairing = Pairing()
+        #expect(!pairing.redeem("000000"))
+        let code = pairing.open()
+        #expect(code.count == 6)
+        #expect(pairing.redeem(code))
+        #expect(!pairing.redeem(code))
+    }
+    @Test func expires() {
+        var clock = Date()
+        let pairing = Pairing(now: { clock })
+        let code = pairing.open()
+        clock += Pairing.lifetime + 1
+        #expect(!pairing.redeem(code))
+    }
+    @Test func fiveWrongGuessesCloseIt() {
+        let pairing = Pairing()
+        let code = pairing.open()
+        for _ in 0..<5 { #expect(!pairing.redeem("nope")) }
+        #expect(!pairing.redeem(code))
+    }
+}
+
+@Suite struct RouterTests {
+    @Test func pairThenPress() throws {
+        let rig = try Rig()
+        #expect(rig.send("POST", "/api/pair", #"{"code":"123456"}"#).status == 403)
+        let code = rig.pairing.open()
+        let reply = rig.send("POST", "/api/pair", #"{"code":"\#(code)","name":"iPad"}"#)
+        #expect(reply.status == 200)
+        let token = try #require(try JSONDecoder().decode([String: String].self, from: reply.body)["token"])
+        #expect(rig.send("POST", "/api/press", #"{"tile":"safari"}"#, headers: ["x-oldhand-token": token]).status == 200)
+        #expect(rig.machine.performed.first?.0 == .openApp)
+        #expect(rig.machine.performed.first?.1 == "Safari")
+        let onDisk = try String(contentsOf: rig.store.directory.appendingPathComponent("devices.json"), encoding: .utf8)
+        #expect(!onDisk.contains(token))
+    }
+    @Test func strangersGetNothing() throws {
+        let rig = try Rig()
+        for (method, path) in [("GET", "/api/board"), ("GET", "/api/state"), ("POST", "/api/press"), ("POST", "/api/volume")] {
+            #expect(rig.send(method, path).status == 401)
+        }
+        let headers = try rig.paired()
+        #expect(rig.send("GET", "/api/board", headers: headers).status == 200)
+        try rig.store.forget(nil)
+        #expect(rig.send("GET", "/api/board", headers: headers).status == 401)
+    }
+    @Test func padCannotInventActions() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        #expect(rig.send("POST", "/api/press", #"{"tile":"nope","action":"typeText","value":"x"}"#, headers: headers).status == 404)
+        #expect(rig.send("POST", "/api/press", #"{"tile":"clock"}"#, headers: headers).status == 404)
+        #expect(rig.send("POST", "/api/volume", #"{"level":101}"#, headers: headers).status == 400)
+        #expect(rig.machine.performed.isEmpty)
+    }
+    @Test func foreignHostsAndOriginsRefused() throws {
+        let rig = try Rig()
+        for host in ["evil.example", "evil.local.example", "1.2.3.4.example", ".local", "300.1.1.1", ""] {
+            #expect(rig.send("GET", "/", headers: ["host": host]).status == 403, "\(host)")
+        }
+        for host in ["mac.local:7420", "192.168.0.4:7420", "localhost:7420", "[fe80::1]:7420"] {
+            #expect(rig.send("GET", "/", headers: ["host": host]).status == 200, "\(host)")
+        }
+        #expect(rig.send("GET", "/", headers: ["origin": "https://evil.example"]).status == 403)
+        #expect(rig.send("GET", "/", headers: ["origin": "http://mac.local:7420"]).status == 200)
+    }
+    @Test func editorIsLoopbackAndTokenOnly() throws {
+        let rig = try Rig()
+        let admin = ["x-oldhand-admin": rig.router.adminToken]
+        #expect(rig.send("GET", "/edit").status == 403)
+        #expect(rig.send("GET", "/api/admin/board", headers: admin).status == 403)
+        #expect(rig.send("GET", "/api/admin/board", loopback: true).status == 401)
+        #expect(rig.send("GET", "/api/admin/board", headers: admin, loopback: true).status == 200)
+        #expect(rig.send("PUT", "/api/admin/board", #"{"theme":"bench","pages":[]}"#, headers: admin, loopback: true).status == 422)
+        #expect(rig.store.board == .starter)
+    }
+    @Test func padNeverSeesWhatAButtonDoes() throws {
+        let rig = try Rig()
+        var board = Board.starter
+        board.pages[0].tiles = [Tile("s", 0, 0, 1, 1, label: "Sign-off", action: .typeText, value: "a private phrase")]
+        try rig.store.save(board)
+        let body = String(decoding: rig.send("GET", "/api/board", headers: try rig.paired()).body, as: UTF8.self)
+        #expect(body.contains("Sign-off"))
+        #expect(!body.contains("a private phrase"))
+    }
+}
+
+@Suite struct BoardTests {
+    @Test func starterIsValid() throws { try Board.starter.validate() }
+    @Test func rejectsBadTiles() {
+        let bad: [[Tile]] = [
+            [Tile("a", 5, 0, 2, 1, .clock)],
+            [Tile("a", 0, 0, 2, 2, .clock), Tile("b", 1, 1, 1, 1, .clock)],
+            [Tile("a", 0, 0, 1, 1, .clock), Tile("a", 1, 0, 1, 1, .clock)],
+            [Tile("a", Int.max, 0, 1, 1, .clock)],
+            [Tile("a", 0, 0, 1, 1)],
+            [Tile("a", 0, 0, 1, 1, action: .openApp)],
+            [Tile("a", 0, 0, 1, 1, action: .openURL, value: "file:///etc/passwd")],
+            [Tile("a", 0, 0, 1, 1, action: .openURL, value: "JavaScript:alert(1)")],
+            [Tile("a", 0, 0, 1, 1, action: .keys, value: "cmd+")],
+            [Tile("a", 0, 0, 1, 1, action: .page, value: "nowhere")],
+            [Tile("a", 0, 0, 1, 1, .clock, value: "Mars/Base")],
+            [Tile("a", 0, 0, 1, 1, .weather, value: "91,0")],
+            [Tile("a", 0, 0, 1, 1, .timer, value: "0")],
+        ]
+        for tiles in bad {
+            let board = Board(theme: "bench", pages: [Page(id: "p", name: "P", cols: 6, rows: 4, tiles: tiles)])
+            #expect(throws: BoardError.self, "\(tiles)") { try board.validate() }
+        }
+    }
+    @Test func shortcuts() throws {
+        let combo = try KeyCombo("Cmd + Shift+4")
+        #expect(combo.keyCode == 21)
+        #expect(combo.modifiers == [.command, .shift])
+        for bad in ["", "cmd", "cmd+a+b", "hyper+a"] { #expect(throws: BoardError.self) { try KeyCombo(bad) } }
+    }
+    @Test func brokenFileIsKept() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("oldhand-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{ my notes".utf8).write(to: folder.appendingPathComponent("board.json"))
+        let store = try Store(directory: folder)
+        #expect(store.board == .starter)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).contains { $0.contains("broken") })
+    }
+}
+
+@Suite struct HTTPTests {
+    func status(_ text: String) -> Int? {
+        if case let .invalid(status) = HTTPParser.parse(Data(text.utf8)) { return status }
+        return nil
+    }
+    @Test func parsesAcrossPieces() throws {
+        let raw = Data("POST /api/press?x=1 HTTP/1.1\r\nHost: a.local\r\nContent-Length: 4\r\n\r\nabcdNEXT".utf8)
+        for cut in 0..<(raw.count - 4) {
+            guard case .incomplete = HTTPParser.parse(raw.prefix(cut)) else { Issue.record("cut \(cut)"); return }
+        }
+        guard case let .complete(request, used) = HTTPParser.parse(raw) else { Issue.record("not complete"); return }
+        #expect(request.path == "/api/press")
+        #expect(request.body == Data("abcd".utf8))
+        #expect(used == raw.count - 4)
+    }
+    @Test func refusesTricks() {
+        #expect(status("GET / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n") == 501)
+        #expect(status("GET / HTTP/1.1\r\nContent-Length: -1\r\n\r\n") == 400)
+        #expect(status("GET / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n") == 400)
+        #expect(status("GET / HTTP/1.1\r\nContent-Length: 99999999999999999999\r\n\r\n") == 413)
+        #expect(status("GET http://x/ HTTP/1.1\r\n\r\n") == 400)
+        #expect(status(String(repeating: "a", count: 17000)) == 431)
+    }
+}

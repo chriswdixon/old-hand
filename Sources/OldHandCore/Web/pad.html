@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Old Hand</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Old Hand">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/pad.css">
+<link rel="stylesheet" href="/custom.css">
+</head>
+<body class="bench">
+<form id="pair" hidden>
+  <h1>Old Hand</h1>
+  <p id="pair-help">Click the hand in your Mac's menu bar, choose Pair a Device, and type the code here.</p>
+  <label for="code">Pairing code</label>
+  <input id="code" type="tel" maxlength="7" autocomplete="off" placeholder="000 000">
+  <button type="submit">Pair this device</button>
+  <p id="pair-error" role="alert"></p>
+</form>
+<main id="board" hidden></main>
+<nav id="dots" aria-label="Pages" hidden></nav>
+<div id="toast" role="status"></div>
+<noscript>Old Hand needs JavaScript.</noscript>
+<script src="/icons.js"></script>
+<script src="/pad.js"></script>
+</body>
+</html>

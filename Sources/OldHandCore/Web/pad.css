@@ -1,0 +1,106 @@
+/* No grid, no custom properties: neither exists in iOS 9.0 Safari. Tiles are placed by pad.js. */
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: "Avenir Next", "Segoe UI", Roboto, sans-serif; font-weight: 600;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+#board { position: absolute; top: 8px; right: 8px; bottom: 34px; left: 8px; }
+.slot { position: absolute; padding: 5px; }
+.tile {
+  position: relative; display: block; width: 100%; height: 100%; overflow: hidden; border: 0; border-radius: 10px;
+  font: inherit; color: inherit; text-align: left; -webkit-appearance: none; appearance: none;
+}
+button.tile { cursor: pointer; }
+.tile:focus { outline: none; }
+.keyboard .tile:focus, .keyboard #dots button:focus { outline: 3px solid #4aa3ff; outline-offset: 2px; }
+.name { position: absolute; left: 12px; right: 12px; bottom: 9px; font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon { position: absolute; left: 12px; top: 12px; width: 34px; height: 34px; font-size: 28px; line-height: 34px; white-space: nowrap; }
+.icon svg { display: block; width: 100%; height: 100%; }
+.big .icon { width: 64px; height: 64px; font-size: 54px; line-height: 64px; }
+.big .name { font-size: 20px; }
+.middle { position: absolute; left: 14px; right: 14px; top: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%); }
+.figure { font-size: 34px; line-height: 1; font-weight: 700; white-space: nowrap; letter-spacing: -0.02em; font-feature-settings: "tnum"; }
+.big .figure { font-size: 82px; }
+.sub { margin-top: 6px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.8; }
+.big .sub { font-size: 18px; }
+.track { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.has-name .middle { margin-top: -10px; }
+.fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
+.level { position: absolute; left: 12px; top: 12px; font-size: 24px; font-weight: 700; }
+.row { position: relative; height: 24px; margin: 7px 0; font-size: 14px; line-height: 24px; }
+.row b { position: absolute; left: 0; width: 64px; font-weight: 600; }
+.row i { position: absolute; left: 68px; right: 50px; top: 8px; height: 8px; border-radius: 4px; overflow: hidden; }
+.row i span { display: block; height: 100%; width: 0; }
+.row em { position: absolute; right: 0; font-style: normal; }
+.pressed { -webkit-transform: translateY(2px); transform: translateY(2px); }
+.offline .slot { opacity: 0.45; }
+#dots { position: absolute; left: 0; right: 0; bottom: 0; height: 32px; text-align: center; }
+#dots button { height: 32px; padding: 0 12px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; opacity: 0.6; }
+#dots button.on { opacity: 1; text-decoration: underline; }
+#toast {
+  position: absolute; left: 50%; bottom: 44px; max-width: 90%; padding: 12px 18px; border-radius: 8px; font-size: 15px;
+  background: #fff; color: #1d1d1b; box-shadow: 0 4px 18px rgba(0,0,0,.4); opacity: 0; pointer-events: none;
+  -webkit-transform: translateX(-50%); transform: translateX(-50%); transition: opacity .2s;
+}
+#toast.show { opacity: 1; }
+#pair { max-width: 400px; margin: 0 auto; padding: 48px 20px; }
+#pair h1 { font-size: 44px; letter-spacing: -0.02em; margin-bottom: 10px; }
+#pair p { font-size: 17px; line-height: 1.45; font-weight: 500; }
+#pair label { display: block; margin: 24px 0 6px; }
+#pair input { width: 100%; padding: 10px 14px; font: inherit; font-size: 40px; letter-spacing: 0.08em; border: 2px solid #1d1d1b; border-radius: 8px; background: #fff; color: #1d1d1b; -webkit-user-select: text; user-select: text; }
+#pair button { width: 100%; margin: 14px 0; padding: 14px; font: inherit; font-size: 18px; border: 0; border-radius: 8px; background: #e0b13c; color: #1d1d1b; }
+
+/* Bench: a tool chest. Green enamel, cream keys, brass for anything switched on. */
+.bench { background: #1f4037; color: #f3ead7; }
+.bench .tile { background: #17322b; }
+.bench button.tile { background: #f3ead7; color: #20302b; box-shadow: 0 4px 0 #b9ae95; height: calc(100% - 4px); }
+.bench button.tile.pressed { box-shadow: 0 2px 0 #b9ae95; }
+.bench .on, .bench button.tile.on { background: #e0b13c; box-shadow: 0 4px 0 #a47c1d; }
+.bench .fill { background: #8a6614; } .bench .row span { background: #e0b13c; }
+.bench .row i { background: #0f241f; }
+.bench .level { color: #f3ead7; }
+
+/* Chalk: outlines on slate, a different stick for each state. */
+.chalk { background: #2b2f33; color: #f1f0ea; font-family: "Chalkboard SE", "Comic Neue", "Avenir Next", sans-serif; }
+.chalk .tile { background: transparent; border: 2px solid #767c81; border-radius: 14px 10px 16px 9px; }
+.chalk button.tile { border-color: #f1f0ea; }
+.chalk button.tile.pressed { background: #3d4348; }
+.chalk .tile.on { color: #ffd97a; border-color: #ffd97a; }
+.chalk .fill { background: #47708a; } .chalk .row span { background: #9fd0ec; } .chalk .row i { background: #454b50; }
+
+/* Linen: the light one. Navy thread, tomato when on. */
+.linen { background: #e4ddcf; color: #22304f; }
+.linen .tile { background: #f5f1e8; border: 1px dashed #8c93a5; border-radius: 6px; }
+.linen button.tile { border: 2px solid #22304f; }
+.linen button.tile.pressed { background: #d6deee; }
+.linen .tile.on, .linen button.tile.on { background: #b93a22; border-color: #b93a22; color: #fff; }
+.linen .fill { background: #a9b8da; } .linen .row span { background: #22304f; } .linen .row i { background: #d3ccbd; }
+
+/* Tide: low light, for a desk at night. */
+.tide { background: #071d2b; color: #cfe6ea; }
+.tide .tile { background: #0c2b3d; border-radius: 22px; }
+.tide button.tile { background: #12405a; }
+.tide button.tile.pressed { background: #1b5878; }
+.tide .tile.on, .tide button.tile.on { background: #f08a6c; color: #071d2b; }
+.tide .fill { background: #1f7a8c; } .tide .row span { background: #5cc4c0; } .tide .row i { background: #06222f; }
+
+/* Custom starts plain. Override it in custom.css. */
+.custom { background: #222; color: #fff; }
+.custom .tile { background: #333; }
+.custom .tile.on { background: #fff; color: #222; }
+.custom .fill, .custom .row span { background: #888; } .custom .row i { background: #111; }
+
+@media (max-width: 600px), (max-height: 480px) {
+  .icon { left: 9px; top: 9px; width: 24px; height: 24px; font-size: 20px; line-height: 24px; }
+  .name { left: 9px; right: 6px; bottom: 6px; font-size: 11px; }
+  .big .icon { width: 40px; height: 40px; font-size: 34px; line-height: 40px; }
+  .big .name { font-size: 14px; }
+  .figure { font-size: 22px; } .big .figure { font-size: 42px; }
+  .track { font-size: 15px; } .sub, .big .sub { font-size: 12px; margin-top: 3px; }
+  .middle { left: 9px; right: 9px; } .level { left: 9px; top: 8px; font-size: 16px; }
+  .row { height: 18px; line-height: 18px; margin: 2px 0; font-size: 11px; } .row b { width: 50px; } .row i { left: 52px; right: 36px; top: 5px; }
+}
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } .pressed { -webkit-transform: none; transform: none; } }

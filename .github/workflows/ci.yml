@@ -1,0 +1,20 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - name: The pad script must stay ES5
+        run: |
+          npx -y acorn@8 --ecma5 --silent Sources/OldHandCore/Web/pad.js
+          npx -y acorn@8 --ecma5 --silent Sources/OldHandCore/Web/icons.js
+          node --check Sources/OldHandCore/Web/edit.js
+      - run: scripts/build-app.sh

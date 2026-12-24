@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Old Hand editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/edit.css">
+</head>
+<body>
+<header>
+  <h1>Old Hand</h1>
+  <label>Theme <select id="theme"></select></label>
+  <span id="status" role="status"></span>
+  <button id="save" class="main" disabled>Save board</button>
+</header>
+<p id="fatal" role="alert" hidden></p>
+<div id="app" hidden>
+  <section aria-label="Board">
+    <div id="tabs"></div>
+    <div id="grid"></div>
+    <form id="page-form">
+      <label>Page name <input name="name" maxlength="40" required></label>
+      <label>Columns <input name="cols" type="number" min="1" max="12"></label>
+      <label>Rows <input name="rows" type="number" min="1" max="12"></label>
+      <button type="button" id="remove-page">Delete page</button>
+    </form>
+  </section>
+  <aside aria-label="Selected tile">
+    <p id="hint">Pick a tile to change it, or an empty space to add one. Drag a tile to move it.</p>
+    <form id="tile-form" hidden>
+      <label>Shows <select name="kind"></select></label>
+      <label data-for="action">Does <select name="action"></select></label>
+      <label data-for="value"><span></span><input name="value" maxlength="2000"><select name="target"></select></label>
+      <label data-for="label">Label <input name="label" maxlength="60"></label>
+      <label data-for="icon">Icon <input name="icon" maxlength="16" placeholder="a name, an emoji or a few letters"></label>
+      <div data-for="icon" id="icons"></div>
+      <div class="pair"><label>Width <input name="w" type="number" min="1" max="12"></label><label>Height <input name="h" type="number" min="1" max="12"></label></div>
+      <button type="button" id="remove-tile">Delete tile</button>
+    </form>
+    <h2>Paired devices</h2>
+    <ul id="devices"></ul>
+  </aside>
+</div>
+<script src="/icons.js"></script>
+<script src="/edit.js"></script>
+</body>
+</html>

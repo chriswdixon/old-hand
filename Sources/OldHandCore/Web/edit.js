@@ -1,0 +1,160 @@
+// The editor only ever runs in a current browser on the Mac, so modern JavaScript is fine here.
+'use strict';
+const $ = (selector) => document.querySelector(selector);
+const admin = location.hash.slice(1) || sessionStorage.getItem('oldhand.admin') || '';
+sessionStorage.setItem('oldhand.admin', admin);
+history.replaceState(null, '', location.pathname);
+
+const KINDS = { button: 'A button', clock: 'Clock', volume: 'Volume slider', nowPlaying: 'Now playing', timer: 'Timer', pomodoro: 'Focus timer with breaks', stats: 'Mac stats', weather: 'Weather' };
+const ACTIONS = {
+  playPause: 'Play or pause', next: 'Next track', previous: 'Previous track', volumeUp: 'Volume up', volumeDown: 'Volume down',
+  muteToggle: 'Mute speakers', micToggle: 'Mute microphone', openApp: 'Open an app', openURL: 'Open a link', keys: 'Press a shortcut',
+  typeText: 'Type some text', shortcut: 'Run a Shortcut', darkMode: 'Switch dark mode', keepAwake: 'Keep the Mac awake', lock: 'Lock the Mac',
+  displayOff: 'Turn the screen off', screenshot: 'Snip to clipboard', page: 'Go to a page',
+};
+const VALUES = {
+  openApp: ['App name', 'Safari'], openURL: ['Link', 'https://example.com'], keys: ['Shortcut', 'cmd+shift+4'], typeText: ['Text to type', ''],
+  shortcut: ['Shortcut name', 'As named in the Shortcuts app'], page: ['Page', ''], clock: ['Time zone (blank for this Mac)', 'Europe/Paris'],
+  timer: ['Minutes', '5'], pomodoro: ['Minutes of focus', '25'], weather: ['Latitude, longitude', '41.88,-87.63'],
+};
+const SUGGESTED = { playPause: 'play', next: 'next', previous: 'previous', volumeUp: 'speaker', volumeDown: 'speaker', muteToggle: 'speaker', micToggle: 'mic', openApp: 'window', openURL: 'link', keys: 'key', typeText: 'text', shortcut: 'bolt', darkMode: 'moon', keepAwake: 'cup', lock: 'lock', displayOff: 'screen', screenshot: 'camera', page: 'folder' };
+
+let board, devices = [], pageIndex = 0, picked = null, dirty = false;
+const page = () => board.pages[pageIndex];
+const tile = () => page().tiles.find((t) => t.id === picked);
+const newID = () => 't' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+async function api(method, path, body) {
+  const response = await fetch(path, { method, headers: { 'X-OldHand-Admin': admin, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Old Hand did not answer.');
+  return data;
+}
+function el(tag, props = {}, ...children) { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; }
+function say(text) { $('#status').textContent = text; }
+function changed() { dirty = true; $('#save').disabled = false; say('Not saved yet'); draw(); }
+
+const fits = (t, x, y, w, h) => x >= 0 && y >= 0 && x + w <= page().cols && y + h <= page().rows &&
+  !page().tiles.some((o) => o !== t && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h);
+
+function draw() {
+  $('#tabs').replaceChildren(...board.pages.map((p, i) => el('button', { type: 'button', textContent: p.name || 'Untitled', className: i === pageIndex ? 'on' : '', onclick() { pageIndex = i; picked = null; draw(); fill(); } })),
+    el('button', { type: 'button', textContent: 'Add page', onclick() { board.pages.push({ id: newID(), name: 'New page', cols: 6, rows: 4, tiles: [] }); pageIndex = board.pages.length - 1; picked = null; changed(); fill(); } }));
+  const grid = $('#grid'), p = page();
+  grid.style.gridTemplateColumns = `repeat(${p.cols}, minmax(0, 1fr))`;
+  grid.style.gridTemplateRows = `repeat(${p.rows}, minmax(0, 1fr))`;
+  const cells = [];
+  for (let y = 0; y < p.rows; y++) for (let x = 0; x < p.cols; x++) {
+    const free = fits(null, x, y, 1, 1);
+    const cell = el('button', { type: 'button', className: 'empty', textContent: free ? '+' : '', tabIndex: free ? 0 : -1, onclick() { if (free) add(x, y); } });
+    cell.setAttribute('aria-label', `Add a tile at column ${x + 1}, row ${y + 1}`);
+    if (!free) cell.setAttribute('aria-hidden', 'true');
+    cell.style.gridArea = `${y + 1} / ${x + 1}`;
+    cells.push(cell);
+  }
+  for (const t of p.tiles) {
+    const icon = el('span', { className: 'icon' });
+    if (t.kind === 'button') drawIcon(icon, t.icon);
+    const button = el('button', { type: 'button', draggable: true, className: `tile ${t.kind === 'button' ? '' : 'widget'} ${t.id === picked ? 'picked' : ''}`, onclick() { picked = t.id; draw(); fill(); } }, icon, el('span', { textContent: t.label || KINDS[t.kind] }));
+    button.style.gridArea = `${t.y + 1} / ${t.x + 1} / span ${t.h} / span ${t.w}`;
+    button.ondragstart = (e) => {
+      const box = button.getBoundingClientRect();
+      e.dataTransfer.setData('text/plain', JSON.stringify({ id: t.id, dx: Math.floor((e.clientX - box.left) / box.width * t.w), dy: Math.floor((e.clientY - box.top) / box.height * t.h) }));
+    };
+    cells.push(button);
+  }
+  grid.replaceChildren(...cells);
+  for (const name of ['name', 'cols', 'rows']) { const input = $('#page-form').elements[name]; if (document.activeElement !== input) input.value = p[name]; }
+  $('#remove-page').disabled = board.pages.length === 1;
+}
+
+$('#grid').ondragover = (e) => e.preventDefault();
+$('#grid').ondrop = (e) => {
+  e.preventDefault();
+  let data; try { data = JSON.parse(e.dataTransfer.getData('text/plain')); } catch { return; }
+  const t = page().tiles.find((o) => o.id === data?.id); if (!t) return;
+  const box = $('#grid').getBoundingClientRect();
+  const x = Math.floor((e.clientX - box.left - 8) / (box.width - 16) * page().cols) - data.dx, y = Math.floor((e.clientY - box.top - 8) / (box.height - 16) * page().rows) - data.dy;
+  if (!fits(t, x, y, t.w, t.h)) { say('No room for it there'); return; }
+  t.x = x; t.y = y; picked = t.id; changed(); fill();
+};
+
+function add(x, y) {
+  const t = { id: newID(), x, y, w: 1, h: 1, kind: 'button', label: 'Play', icon: 'play', action: 'playPause' };
+  page().tiles.push(t); picked = t.id; changed(); fill();
+}
+
+function fill() {
+  const t = tile(), form = $('#tile-form'), f = form.elements;
+  form.hidden = !t; $('#hint').hidden = !!t;
+  if (!t) return;
+  f.kind.value = t.kind; f.action.value = t.action || 'playPause'; f.label.value = t.label || ''; f.icon.value = t.icon || ''; f.w.value = t.w; f.h.value = t.h;
+  const button = t.kind === 'button', spec = VALUES[button ? t.action : t.kind], toPage = button && t.action === 'page';
+  form.querySelectorAll('[data-for=action],[data-for=icon]').forEach((e) => { e.hidden = !button; });
+  form.querySelector('[data-for=label]').hidden = ['nowPlaying', 'stats'].includes(t.kind);
+  const value = form.querySelector('[data-for=value]'); value.hidden = !spec;
+  if (spec) {
+    value.querySelector('span').textContent = spec[0]; f.value.placeholder = spec[1]; f.value.value = t.value || '';
+    f.value.hidden = toPage; f.target.hidden = !toPage;
+    f.target.replaceChildren(...board.pages.map((p) => new Option(p.name, p.id))); if (toPage) f.target.value = t.value;
+  }
+}
+
+$('#tile-form').oninput = (e) => {
+  const t = tile(), { name, value } = e.target; if (!t) return;
+  if (name === 'w' || name === 'h') {
+    const size = Number(value), w = name === 'w' ? size : t.w, h = name === 'h' ? size : t.h;
+    if (!Number.isInteger(size) || size < 1) return;
+    if (!fits(t, t.x, t.y, w, h)) { say('No room to grow there'); fill(); return; }
+    t[name] = size; changed(); return;
+  }
+  if (name === 'target') t.value = value; else if (value) t[name] = value; else delete t[name];
+  if (name === 'kind') { delete t.value; delete t.icon; delete t.label; delete t.action; if (value === 'button') { t.action = 'playPause'; t.icon = 'play'; t.label = 'Play'; } fill(); }
+  if (name === 'action') { delete t.value; t.icon = SUGGESTED[value]; t.label = ACTIONS[value]; if (value === 'page') t.value = board.pages[0].id; fill(); }
+  changed();
+};
+$('#tile-form').onsubmit = $('#page-form').onsubmit = (e) => { e.preventDefault(); save(); };
+$('#remove-tile').onclick = () => { page().tiles = page().tiles.filter((t) => t.id !== picked); picked = null; changed(); fill(); };
+$('#remove-page').onclick = () => {
+  if (page().tiles.length && !confirm(`Delete "${page().name}" and its ${page().tiles.length} tiles?`)) return;
+  board.pages.splice(pageIndex, 1); pageIndex = 0; picked = null; changed(); fill();
+};
+$('#page-form').oninput = (e) => {
+  const { name, value } = e.target;
+  if (name === 'name') { page().name = value; changed(); return; }
+  const size = Number(value); if (!Number.isInteger(size) || size < 1 || size > 12) return;
+  if (page().tiles.some((t) => (name === 'cols' ? t.x + t.w : t.y + t.h) > size)) { say('A tile is in the way'); return; }
+  page()[name] = size; changed();
+};
+$('#theme').onchange = (e) => { board.theme = e.target.value; changed(); };
+
+async function save() {
+  if (!dirty) return;
+  $('#save').disabled = true;
+  const sent = JSON.stringify(board);
+  try {
+    await api('PUT', '/api/admin/board', board);
+    if (JSON.stringify(board) === sent) { dirty = false; say('Saved. Your pads will update in a second.'); } else $('#save').disabled = false;
+  } catch (error) { $('#save').disabled = false; say(error.message); }
+}
+$('#save').onclick = save;
+addEventListener('keydown', (e) => { if (e.metaKey && e.key === 's') { e.preventDefault(); save(); } });
+addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+
+function drawDevices() {
+  $('#devices').replaceChildren(...(devices.length ? devices.map((d) => el('li', {}, el('span', { textContent: `${d.name}, ${new Date(d.pairedAt).toLocaleDateString()}` }),
+    el('button', { type: 'button', textContent: 'Forget', async onclick() { try { await api('POST', '/api/admin/forget', { id: d.id }); devices = devices.filter((o) => o !== d); drawDevices(); } catch (error) { say(error.message); } } }))) :
+    [el('li', { textContent: 'None yet. Choose Pair a Device in the menu bar.' })]));
+}
+
+(async () => {
+  try {
+    const data = await api('GET', '/api/admin/board');
+    board = data.board; devices = data.devices;
+    $('#theme').replaceChildren(...data.themes.map((t) => new Option(t[0].toUpperCase() + t.slice(1), t))); $('#theme').value = board.theme;
+    const f = $('#tile-form').elements;
+    f.kind.replaceChildren(...Object.entries(KINDS).map(([k, v]) => new Option(v, k))); f.action.replaceChildren(...Object.entries(ACTIONS).map(([k, v]) => new Option(v, k)));
+    $('#icons').replaceChildren(...Object.keys(ICONS).map((name) => { const b = el('button', { type: 'button', title: name, onclick() { tile().icon = name; changed(); fill(); } }); b.setAttribute('aria-label', name); drawIcon(b, name); return b; }));
+    $('#app').hidden = false; draw(); drawDevices();
+  } catch (error) { $('#fatal').textContent = error.message; $('#fatal').hidden = false; }
+})();
