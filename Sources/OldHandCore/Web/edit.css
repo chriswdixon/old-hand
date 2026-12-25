@@ -23,10 +23,11 @@ header select { width: auto; margin-left: 6px; }
 #grid .widget { background: #17322b; color: #f3ead7; }
 #grid .picked { outline: 4px solid #e0b13c; outline-offset: 0; }
 #grid .tile span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#grid .icon { height: 28px; font-size: 22px; line-height: 28px; } #grid svg { width: 28px; height: 28px; }
+#grid .icon { height: 28px; font-size: 22px; line-height: 28px; } #grid svg, #grid img { width: 28px; height: 28px; }
+.note { margin: -8px 0 14px; font-size: 13px; }
 #page-form { display: flex; gap: 14px; align-items: end; margin-top: 16px; } #page-form input[type=number] { width: 80px; }
 label { display: block; } aside form > label, .pair { margin-bottom: 14px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-#icons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: -6px 0 14px; } #icons button { padding: 5px; line-height: 0; }
+#icons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 0 0 14px; } #icons button { padding: 5px; line-height: 0; }
 #devices { list-style: none; padding: 0; margin: 0; } #devices li { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-top: 1px solid #cfc4aa; }
 @media (max-width: 860px) { #app { grid-template-columns: 1fr; } #page-form, header { flex-wrap: wrap; } }

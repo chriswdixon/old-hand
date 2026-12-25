@@ -2,8 +2,13 @@ import Foundation
 
 public struct NowPlaying: Codable, Equatable {
     public var title: String, artist: String, playing: Bool
-    public init(title: String, artist: String, playing: Bool) {
+    /// Whole seconds. Nil for radio and anything else without a length.
+    public var position: Int?, duration: Int?
+    /// When the position was read, in milliseconds since 1970. Pads count on from here.
+    public var at: Double?
+    public init(title: String, artist: String, playing: Bool, position: Int? = nil, duration: Int? = nil, at: Double? = nil) {
         self.title = title; self.artist = artist; self.playing = playing
+        self.position = position; self.duration = duration; self.at = at
     }
 }
 
@@ -30,8 +35,11 @@ public struct Snapshot: Codable {
 
 /// Everything that touches the Mac sits behind this, so the router can be tested without one.
 public protocol Machine: AnyObject {
-    func perform(_ action: ActionKind, value: String?) throws
+    func perform(_ action: ActionKind, value: String?, app: String?) throws
     func setVolume(_ percent: Int) throws
+    func seek(to seconds: Int) throws
+    /// A PNG, or nil if there is no such app.
+    func icon(app: String) -> Data?
     func snapshot(for board: Board) -> Snapshot
 }
 
@@ -180,14 +188,32 @@ public final class Router {
                   let action = tile.action, tile.kind == .button, action != .page else {
                 return .error(404, "That button is gone.")
             }
-            return attempt { try machine.perform(action, value: tile.value) }
+            return attempt { try machine.perform(action, value: tile.value, app: tile.app) }
         case ("POST", "/api/volume"):
             struct Body: Decodable { let level: Int }
             guard let body = decode(Body.self, request), (0...100).contains(body.level) else { return .error(400, "Send a level from 0 to 100.") }
             return attempt { try machine.setVolume(body.level) }
+        case ("POST", "/api/seek"):
+            struct Body: Decodable { let position: Int }
+            guard let body = decode(Body.self, request), (0...86_400).contains(body.position) else { return .error(400, "Send a position in seconds.") }
+            guard store.board.kinds.contains(.nowPlaying) else { return .error(404, "This board does not show what is playing.") }
+            return attempt { try machine.seek(to: body.position) }
+        case ("POST", "/api/icon"):
+            // By tile, not by app, so a pad cannot ask what is installed on this Mac.
+            struct Body: Decodable { let tile: String }
+            guard let body = decode(Body.self, request), let tile = store.board.tile(body.tile), tile.icon == "app", let app = tile.iconApp else {
+                return .error(404, "That tile has no app icon.")
+            }
+            return icon(app)
         default:
             return .error(404, "Nothing here.")
         }
+    }
+
+    /// Sent as a data URI, because an img tag cannot carry the pairing token.
+    private func icon(_ app: String) -> Response {
+        guard let png = machine.icon(app: app) else { return .error(404, "There is no app called \(app) on this Mac.") }
+        return .json(["image": "data:image/png;base64," + png.base64EncodedString()])
     }
 
     private func attempt(_ work: () throws -> Void) -> Response {
@@ -211,6 +237,10 @@ public final class Router {
         case ("PUT", "/api/admin/board"):
             guard let board = decode(Board.self, request) else { return .error(400, "That is not a board.") }
             return attempt { try store.save(board) }
+        case ("POST", "/api/admin/icon"):
+            struct Body: Decodable { let app: String }
+            guard let body = decode(Body.self, request) else { return .error(400, "Send an app name.") }
+            return icon(body.app)
         case ("POST", "/api/admin/forget"):
             struct Body: Decodable { let id: String }
             guard let body = decode(Body.self, request) else { return .error(400, "Send a device id.") }

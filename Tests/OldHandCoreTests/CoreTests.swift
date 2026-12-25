@@ -6,7 +6,10 @@ import Testing
 final class FakeMachine: Machine {
     var performed: [(ActionKind, String?)] = []
     var volume = 0
-    func perform(_ action: ActionKind, value: String?) throws { performed.append((action, value)) }
+    var apps: [String?] = [], sought: [Int] = []
+    func perform(_ action: ActionKind, value: String?, app: String?) throws { performed.append((action, value)); apps.append(app) }
+    func seek(to seconds: Int) throws { sought.append(seconds) }
+    func icon(app: String) -> Data? { app == "Safari" ? Data("png".utf8) : nil }
     func setVolume(_ percent: Int) throws { volume = percent }
     func snapshot(for board: Board) -> Snapshot { Snapshot() }
 }
@@ -100,6 +103,35 @@ struct Rig {
         #expect(rig.send("GET", "/api/admin/board", headers: admin, loopback: true).status == 200)
         #expect(rig.send("PUT", "/api/admin/board", #"{"theme":"bench","pages":[]}"#, headers: admin, loopback: true).status == 422)
         #expect(rig.store.board == .starter)
+    }
+    @Test func seeksOnlyWhereTheBoardShowsATrack() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        #expect(rig.send("POST", "/api/seek", #"{"position":30}"#).status == 401)
+        #expect(rig.send("POST", "/api/seek", #"{"position":30}"#, headers: headers).status == 200)
+        for bad in ["-1", "86401", "\"5\"", "1e99"] { #expect(rig.send("POST", "/api/seek", "{\"position\":\(bad)}", headers: headers).status == 400) }
+        try rig.store.save(Board(theme: "bench", pages: [Page(id: "p", name: "P", cols: 1, rows: 1, tiles: [])]))
+        #expect(rig.send("POST", "/api/seek", #"{"position":30}"#, headers: headers).status == 404)
+        #expect(rig.machine.sought == [30])
+    }
+    @Test func iconsOnlyForTilesThatShowOne() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        #expect(rig.send("POST", "/api/icon", #"{"tile":"safari"}"#).status == 401)
+        let reply = rig.send("POST", "/api/icon", #"{"tile":"safari"}"#, headers: headers)
+        #expect(try JSONDecoder().decode([String: String].self, from: reply.body)["image"] == "data:image/png;base64,cG5n")
+        #expect(rig.send("POST", "/api/icon", #"{"tile":"lock"}"#, headers: headers).status == 404)
+        #expect(rig.send("POST", "/api/icon", #"{"app":"Safari"}"#, headers: headers).status == 404, "a pad cannot probe for apps")
+        #expect(rig.send("POST", "/api/admin/icon", #"{"app":"Safari"}"#, headers: headers, loopback: true).status == 401)
+    }
+    @Test func shortcutsCarryTheirApp() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        var board = Board.starter
+        board.pages[0].tiles = [Tile("m", 0, 0, 1, 1, label: "Mic", action: .keys, value: "cmd+shift+a", app: "us.zoom.xos")]
+        try rig.store.save(board)
+        #expect(rig.send("POST", "/api/press", #"{"tile":"m"}"#, headers: headers).status == 200)
+        #expect(rig.machine.apps == ["us.zoom.xos"])
+        #expect(!String(decoding: rig.send("GET", "/api/board", headers: headers).body, as: UTF8.self).contains("zoom"))
+        let old = #"{"id":"a","x":0,"y":0,"w":1,"h":1,"kind":"button","action":"keys","value":"f5"}"#
+        #expect(try JSONDecoder().decode(Tile.self, from: Data(old.utf8)).app == nil, "boards saved before this still open")
     }
     @Test func padNeverSeesWhatAButtonDoes() throws {
         let rig = try Rig()

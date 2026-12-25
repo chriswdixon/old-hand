@@ -8,6 +8,7 @@ body {
   touch-action: manipulation;
 }
 #board { position: absolute; top: 8px; right: 8px; bottom: 34px; left: 8px; }
+#board.glide { -webkit-transition: -webkit-transform .18s ease-out; transition: transform .18s ease-out; }
 .slot { position: absolute; padding: 5px; }
 .tile {
   position: relative; display: block; width: 100%; height: 100%; overflow: hidden; border: 0; border-radius: 10px;
@@ -15,10 +16,12 @@ body {
 }
 button.tile { cursor: pointer; }
 .tile:focus { outline: none; }
-.keyboard .tile:focus, .keyboard #dots button:focus { outline: 3px solid #4aa3ff; outline-offset: 2px; }
+.bar:focus { outline: none; }
+.keyboard .tile:focus, .keyboard .bar:focus, .keyboard #dots button:focus { outline: 3px solid #4aa3ff; outline-offset: 2px; }
 .name { position: absolute; left: 12px; right: 12px; bottom: 9px; font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon { position: absolute; left: 12px; top: 12px; width: 34px; height: 34px; font-size: 28px; line-height: 34px; white-space: nowrap; }
 .icon svg { display: block; width: 100%; height: 100%; }
+.icon img { display: block; width: 100%; height: 100%; }
 .big .icon { width: 64px; height: 64px; font-size: 54px; line-height: 64px; }
 .big .name { font-size: 20px; }
 .middle { position: absolute; left: 14px; right: 14px; top: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%); }
@@ -35,6 +38,11 @@ button.tile { cursor: pointer; }
 .row i { position: absolute; left: 68px; right: 50px; top: 8px; height: 8px; border-radius: 4px; overflow: hidden; }
 .row i span { display: block; height: 100%; width: 0; }
 .row em { position: absolute; right: 0; font-style: normal; }
+/* Taller than it looks, so a thumb can find it. */
+.bar { position: relative; height: 32px; margin-top: 2px; font-size: 13px; line-height: 32px; cursor: pointer; }
+.bar em { position: absolute; left: 0; font-style: normal; font-feature-settings: "tnum"; } .bar .total { left: auto; right: 0; }
+.bar i { position: absolute; left: 52px; right: 52px; top: 12px; height: 8px; border-radius: 4px; overflow: hidden; }
+.bar i span { display: block; height: 100%; width: 0; }
 .pressed { -webkit-transform: translateY(2px); transform: translateY(2px); }
 .offline .slot { opacity: 0.45; }
 #dots { position: absolute; left: 0; right: 0; bottom: 0; height: 32px; text-align: center; }
@@ -59,8 +67,8 @@ button.tile { cursor: pointer; }
 .bench button.tile { background: #f3ead7; color: #20302b; box-shadow: 0 4px 0 #b9ae95; height: calc(100% - 4px); }
 .bench button.tile.pressed { box-shadow: 0 2px 0 #b9ae95; }
 .bench .on, .bench button.tile.on { background: #e0b13c; box-shadow: 0 4px 0 #a47c1d; }
-.bench .fill { background: #8a6614; } .bench .row span { background: #e0b13c; }
-.bench .row i { background: #0f241f; }
+.bench .fill { background: #8a6614; } .bench .row span, .bench .bar span { background: #e0b13c; }
+.bench .row i, .bench .bar i { background: #0f241f; }
 .bench .level { color: #f3ead7; }
 
 /* Chalk: outlines on slate, a different stick for each state. */
@@ -69,7 +77,7 @@ button.tile { cursor: pointer; }
 .chalk button.tile { border-color: #f1f0ea; }
 .chalk button.tile.pressed { background: #3d4348; }
 .chalk .tile.on { color: #ffd97a; border-color: #ffd97a; }
-.chalk .fill { background: #47708a; } .chalk .row span { background: #9fd0ec; } .chalk .row i { background: #454b50; }
+.chalk .fill { background: #47708a; } .chalk .row span, .chalk .bar span { background: #9fd0ec; } .chalk .row i, .chalk .bar i { background: #454b50; }
 
 /* Linen: the light one. Navy thread, tomato when on. */
 .linen { background: #e4ddcf; color: #22304f; }
@@ -77,7 +85,7 @@ button.tile { cursor: pointer; }
 .linen button.tile { border: 2px solid #22304f; }
 .linen button.tile.pressed { background: #d6deee; }
 .linen .tile.on, .linen button.tile.on { background: #b93a22; border-color: #b93a22; color: #fff; }
-.linen .fill { background: #a9b8da; } .linen .row span { background: #22304f; } .linen .row i { background: #d3ccbd; }
+.linen .fill { background: #a9b8da; } .linen .row span, .linen .bar span { background: #22304f; } .linen .row i, .linen .bar i { background: #d3ccbd; }
 
 /* Tide: low light, for a desk at night. */
 .tide { background: #071d2b; color: #cfe6ea; }
@@ -85,13 +93,13 @@ button.tile { cursor: pointer; }
 .tide button.tile { background: #12405a; }
 .tide button.tile.pressed { background: #1b5878; }
 .tide .tile.on, .tide button.tile.on { background: #f08a6c; color: #071d2b; }
-.tide .fill { background: #1f7a8c; } .tide .row span { background: #5cc4c0; } .tide .row i { background: #06222f; }
+.tide .fill { background: #1f7a8c; } .tide .row span, .tide .bar span { background: #5cc4c0; } .tide .row i, .tide .bar i { background: #06222f; }
 
 /* Custom starts plain. Override it in custom.css. */
 .custom { background: #222; color: #fff; }
 .custom .tile { background: #333; }
 .custom .tile.on { background: #fff; color: #222; }
-.custom .fill, .custom .row span { background: #888; } .custom .row i { background: #111; }
+.custom .fill, .custom .row span, .custom .bar span { background: #888; } .custom .row i, .custom .bar i { background: #111; }
 
 @media (max-width: 600px), (max-height: 480px) {
   .icon { left: 9px; top: 9px; width: 24px; height: 24px; font-size: 20px; line-height: 24px; }
@@ -101,6 +109,7 @@ button.tile { cursor: pointer; }
   .figure { font-size: 22px; } .big .figure { font-size: 42px; }
   .track { font-size: 15px; } .sub, .big .sub { font-size: 12px; margin-top: 3px; }
   .middle { left: 9px; right: 9px; } .level { left: 9px; top: 8px; font-size: 16px; }
+  .bar { height: 24px; line-height: 24px; margin-top: 0; font-size: 11px; } .bar i { left: 42px; right: 42px; top: 8px; }
   .row { height: 18px; line-height: 18px; margin: 2px 0; font-size: 11px; } .row b { width: 50px; } .row i { left: 52px; right: 36px; top: 5px; }
 }
-@media (prefers-reduced-motion: reduce) { #toast { transition: none; } .pressed { -webkit-transform: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #toast, #board.glide { -webkit-transition: none; transition: none; } .pressed { -webkit-transform: none; transform: none; } }

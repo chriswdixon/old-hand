@@ -6,19 +6,22 @@ import OldHandCore
 /// or the sampling queue, so a pad never waits on it.
 final class MacMachine: Machine {
     private let sampling = DispatchQueue(label: "oldhand.sampling")
+    private let keyboard = DispatchQueue(label: "oldhand.keyboard")
     private let lock = NSLock()
     private var cached = Snapshot()
     private var lastSample = Date.distantPast
     private var sampleRunning = false
     private var weatherFetched: [String: Date] = [:]
     private let stats = Stats()
+    /// The app behind cached.now. Guarded by the lock.
+    private var player: String?
     private var awake: IOPMAssertionID?
     /// Input level to go back to, for microphones that have a level but no mute switch.
     private var micLevel: Float = 0.75
 
     // MARK: Actions
 
-    func perform(_ action: ActionKind, value: String?) throws {
+    func perform(_ action: ActionKind, value: String?, app: String?) throws {
         let value = value ?? ""
         switch action {
         case .playPause: try mediaKey(16)
@@ -34,7 +37,7 @@ final class MacMachine: Machine {
         case .openURL:
             let url = try Board.checkedURL(value)
             DispatchQueue.main.async { NSWorkspace.shared.open(url) }
-        case .keys: try press(KeyCombo(value))
+        case .keys: try press(KeyCombo(value), in: app)
         case .typeText: try type(value)
         case .shortcut: try run("/usr/bin/shortcuts", ["run", "--", value])
         case .darkMode:
@@ -95,19 +98,11 @@ final class MacMachine: Machine {
     }
 
     private func openApp(_ name: String) throws {
-        let workspace = NSWorkspace.shared
-        var url = workspace.urlForApplication(withBundleIdentifier: name)
-        if url == nil {
-            let file = name.hasSuffix(".app") ? name : name + ".app"
-            let folders = ["/Applications", "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities",
-                           "/System/Volumes/Preboot/Cryptexes/App/System/Applications", "/System/Library/CoreServices",
-                           NSHomeDirectory() + "/Applications"]
-            url = folders.map { URL(fileURLWithPath: $0).appendingPathComponent(file) }
-                .first { FileManager.default.fileExists(atPath: $0.path) }
-        }
-        guard let url, url.pathExtension == "app" else { throw BoardError("There is no app called \(name) on this Mac.") }
-        DispatchQueue.main.async { workspace.openApplication(at: url, configuration: .init()) }
+        guard let url = Apps.url(for: name) else { throw BoardError("There is no app called \(name) on this Mac.") }
+        DispatchQueue.main.async { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
     }
+
+    func icon(app: String) -> Data? { Apps.icon(for: app) }
 
     // MARK: Keyboard
 
@@ -124,6 +119,30 @@ final class MacMachine: Machine {
                                            timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
                                            data1: (key << 16) | (state << 8), data2: -1)
             event?.cgEvent?.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// Meeting apps only listen while they are in front, so the app comes forward first.
+    /// If it does not, nothing is pressed: the keys would land in some other app.
+    private func press(_ combo: KeyCombo, in app: String?) throws {
+        guard let app, !app.isEmpty else { try press(combo); return }
+        try requireAccessibility()
+        guard let target = Apps.running(app) else {
+            throw BoardError("\(Apps.url(for: app)?.deletingPathExtension().lastPathComponent ?? app) is not open.")
+        }
+        keyboard.async {
+            let pid = target.processIdentifier
+            func inFront() -> Bool { DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid } }
+            if !inFront() {
+                AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+                let deadline = Date().addingTimeInterval(1.5)
+                while !inFront() {
+                    guard Date() < deadline else { NSLog("Old Hand: \(app) did not come forward, so no keys were pressed"); return }
+                    usleep(30_000)
+                }
+                usleep(120_000) // Its window needs a moment to take the keyboard.
+            }
+            try? self.press(combo)
         }
     }
 
@@ -182,8 +201,10 @@ final class MacMachine: Machine {
         if kinds.contains(.stats) {
             next.cpu = stats.cpu(); next.memory = stats.memory(); next.battery = stats.battery()
         }
-        if kinds.contains(.nowPlaying) { next.now = nowPlaying() }
+        let playing = kinds.contains(.nowPlaying) ? nowPlaying() : nil
+        next.now = playing?.track
         lock.lock()
+        player = playing?.player
         next.weather = cached.weather
         cached = next
         sampleRunning = false
@@ -192,24 +213,49 @@ final class MacMachine: Machine {
     }
 
     /// Asks Spotify or Music, and only one that is already open, so nothing gets launched.
-    private func nowPlaying() -> NowPlaying? {
-        var paused: NowPlaying?
+    private func nowPlaying() -> (player: String, track: NowPlaying)? {
+        var paused: (String, NowPlaying)?
         for (id, name) in [("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")] {
             guard !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty else { continue }
+            // Whole numbers only: AppleScript writes decimals with the local separator. Radio has no length, hence the try.
             let script = """
             tell application "\(name)"
               if player state is stopped then return ""
-              return (player state as text) & linefeed & (name of current track) & linefeed & (artist of current track)
+              set spot to -1
+              set total to 0
+              try
+                set spot to (player position) div 1
+                set total to (duration of current track) div 1
+              end try
+              return (player state as text) & linefeed & spot & linefeed & total & linefeed & (name of current track) & linefeed & (artist of current track)
             end tell
             """
             guard let output = capture("/usr/bin/osascript", ["-e", script], timeout: 3) else { continue }
             let lines = output.components(separatedBy: "\n")
-            guard lines.count >= 3 else { continue }
-            let track = NowPlaying(title: lines[1], artist: lines[2], playing: lines[0] == "playing")
-            if track.playing { return track }
-            paused = paused ?? track
+            guard lines.count >= 5 else { continue }
+            var track = NowPlaying(title: lines[3], artist: lines[4], playing: lines[0] == "playing")
+            // Spotify gives the length in milliseconds, Music in seconds.
+            if let spot = Int(lines[1]), let total = Int(lines[2]).map({ name == "Spotify" ? $0 / 1000 : $0 }), spot >= 0, total > 0 {
+                track.position = min(spot, total); track.duration = total; track.at = Date().timeIntervalSince1970 * 1000
+            }
+            if track.playing { return (name, track) }
+            paused = paused ?? (name, track)
         }
         return paused
+    }
+
+    /// Runs on the sampling queue, so a reading taken before the jump cannot land after it.
+    func seek(to seconds: Int) throws {
+        lock.lock(); let player = player, duration = cached.now?.duration; lock.unlock()
+        guard let player, let duration else { throw BoardError("There is no track to move through.") }
+        let spot = min(seconds, duration)
+        sampling.async {
+            guard self.capture("/usr/bin/osascript", ["-e", "tell application \"\(player)\" to if it is running then set player position to \(spot)"], timeout: 3) != nil else { return }
+            self.lock.lock()
+            self.cached.now?.position = spot
+            self.cached.now?.at = Date().timeIntervalSince1970 * 1000
+            self.lock.unlock()
+        }
     }
 
     private func capture(_ tool: String, _ arguments: [String], timeout: TimeInterval) -> String? {
@@ -261,23 +307,33 @@ final class DryMachine: Machine {
     private var state: Snapshot = {
         var s = Snapshot()
         s.volume = 40; s.cpu = 18; s.memory = 52; s.battery = 87
-        s.now = NowPlaying(title: "Test Tone in A", artist: "The Oscillators", playing: true)
+        s.now = NowPlaying(title: "Test Tone in A", artist: "The Oscillators", playing: true,
+                           position: 102, duration: 246, at: Date().timeIntervalSince1970 * 1000)
         return s
     }()
 
-    func perform(_ action: ActionKind, value: String?) throws {
-        print("would \(action.rawValue) \(value ?? "")")
+    func perform(_ action: ActionKind, value: String?, app: String?) throws {
+        print("would \(action.rawValue) \(value ?? "")\(app.map { " in " + $0 } ?? "")")
         switch action {
         case .micToggle: state.micMuted.toggle()
         case .muteToggle: state.muted.toggle()
         case .keepAwake: state.awake.toggle()
-        case .playPause: state.now?.playing.toggle()
+        case .playPause: move(to: spot); state.now?.playing.toggle()
         case .volumeUp: state.volume = min(100, (state.volume ?? 0) + 6)
         case .volumeDown: state.volume = max(0, (state.volume ?? 0) - 6)
         default: break
         }
     }
 
+    private var spot: Int {
+        guard let now = state.now, let position = now.position, let at = now.at, let duration = now.duration else { return 0 }
+        return min(duration, position + (now.playing ? Int(Date().timeIntervalSince1970 - at / 1000) : 0))
+    }
+    private func move(to seconds: Int) { state.now?.position = seconds; state.now?.at = Date().timeIntervalSince1970 * 1000 }
+
+    func seek(to seconds: Int) throws { print("would seek to \(seconds)"); move(to: seconds) }
+    /// Reading an icon changes nothing, so a dry run shows the real ones.
+    func icon(app: String) -> Data? { Apps.icon(for: app) }
     func setVolume(_ percent: Int) throws { print("would set volume \(percent)"); state.volume = percent }
 
     func snapshot(for board: Board) -> Snapshot {

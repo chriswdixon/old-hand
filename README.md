@@ -36,12 +36,24 @@ Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and sa
 | Buttons | Widgets |
 | --- | --- |
 | Play, next, previous | Clock, for any time zone |
-| Volume, mute speakers, mute microphone | Now playing (Music and Spotify) |
+| Volume, mute speakers, mute microphone | Now playing, with a track bar you can drag (Music and Spotify) |
 | Open an app or a link | Volume slider |
 | Press a keyboard shortcut, type text | Timer |
 | Run a Shortcut from the Shortcuts app | Focus timer with breaks |
 | Dark mode, keep awake, lock, screen off, snip | CPU, memory and battery |
 | Go to another page | Weather |
+
+Swipe left or right to change page, or tap its name at the bottom.
+
+**App icons.** Type `app` in a tile's Icon box to use the icon of the app it opens or controls. New "Open an app" tiles do this already.
+
+**Meetings.** The "Does" menu has ready-made buttons for Zoom, Teams, Google Meet and Slack huddles. They press each app's default Mac shortcut, so if you changed yours, change the tile too.
+
+- Zoom, Teams and Slack come to the front first, because that is where they listen. If the app is not open, nothing is pressed.
+- Meet lives in a browser tab, so bring that tab to the front yourself.
+- These buttons cannot tell whether you are muted. The Microphone button can, because it mutes the Mac's own microphone.
+
+Any "Press a shortcut" tile can name an app this way.
 
 Themes: Bench, Chalk, Linen and Tide. For your own, pick **Custom** and write `~/Library/Application Support/OldHand/custom.css`. The class names are in [pad.css](Sources/OldHandCore/Web/pad.css). The board itself is `board.json` in the same folder.
 
@@ -63,7 +75,7 @@ On macOS 13 and 14, the certificate's key is also kept in your login keychain, a
 macOS asks for these only when a button or widget needs them.
 
 - **Accessibility**: media keys, keyboard shortcuts, typing and locking.
-- **Automation**: now playing, and dark mode.
+- **Automation**: now playing, moving through a track, and dark mode.
 - **Screen Recording**: the snip button.
 
 An unsigned local build gets a new identity each time you rebuild, so macOS forgets its permissions. If you have a signing certificate, build with `SIGN_ID="Your Identity" scripts/build-app.sh` to avoid that.
@@ -75,7 +87,7 @@ The pad page is written in ES5 with no CSS grid or custom properties, aiming at 
 ## Security
 
 - Pairing is closed until you open it from the menu. Each code works once, lasts five minutes, and dies after five wrong guesses.
-- A tablet can only press buttons that exist on your board. It never receives the shortcut, text or link behind a button.
+- A tablet can only press buttons that exist on your board. It never receives the shortcut, text, link or app name behind a button, only an app's icon if you chose to show it.
 - The editor answers only to the Mac itself, with a key that changes every launch.
 - Requests from other websites, and hostnames that are not local, are refused.
 - **Traffic is plain HTTP unless you turn on HTTPS.** Without it, someone who can watch your network could copy a paired tablet's key and press your buttons.

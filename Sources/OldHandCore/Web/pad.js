@@ -4,7 +4,7 @@
   var boardEl = document.getElementById('board'), dots = document.getElementById('dots');
   var pairForm = document.getElementById('pair'), toastEl = document.getElementById('toast');
   var memory = {}, token = load('token'), board = null, revision = null, state = null;
-  var page = 0, updaters = [], skew = 0, misses = 0, polling = null, toastTimer = null;
+  var page = 0, updaters = [], skew = 0, misses = 0, polling = null, toastTimer = null, swipe = null;
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -77,7 +77,7 @@
   function fetchBoard() {
     call('GET', '/api/board', null, function (problem, data) {
       if (problem) { schedule(3000); return; }
-      board = data.board; revision = data.revision;
+      board = data.board; revision = data.revision; appIcons = {};
       page = Math.min(page, board.pages.length - 1);
       pairForm.hidden = true; boardEl.hidden = dots.hidden = false;
       document.body.className = board.theme;
@@ -127,11 +127,41 @@
     element.addEventListener('click', function () { if (Date.now() - lastTouch > 800 && !held) { tap(); } held = false; }, false);
   }
 
+  /* A drag belongs to the slider: it never reaches the page swipe. */
+  function onDrag(element, move, end) {
+    function touch(e) { e.stopPropagation(); e.preventDefault(); move(e.touches[0]); }
+    element.addEventListener('touchstart', touch, false);
+    element.addEventListener('touchmove', touch, false);
+    element.addEventListener('touchend', function (e) { e.stopPropagation(); end(false); }, false);
+    element.addEventListener('touchcancel', function () { end(true); }, false);
+    element.addEventListener('mousedown', function (e) {
+      move(e);
+      function stop() { document.removeEventListener('mousemove', move, false); document.removeEventListener('mouseup', stop, false); end(false); }
+      document.addEventListener('mousemove', move, false); document.addEventListener('mouseup', stop, false);
+    }, false);
+  }
+
+  /* App icons come from the Mac once per board. Until one arrives, or if the app is gone, a window stands in. */
+  var appIcons = {};
+  function drawAppIcon(element, tile) {
+    drawIcon(element, 'window');
+    function show(image) { element.innerHTML = ''; var img = make('img', '', element); img.alt = ''; img.src = image; }
+    if (appIcons[tile.id]) { show(appIcons[tile.id]); return; }
+    call('POST', '/api/icon', { tile: tile.id }, function (problem, data) {
+      if (!problem && data.image) { appIcons[tile.id] = data.image; show(data.image); }
+    });
+  }
+
+  function clockTime(seconds) {
+    var h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60;
+    return (h ? h + ':' + two(m) : m) + ':' + two(seconds % 60);
+  }
+
   /* Tiles */
   var build = {
     button: function (tile, el) {
       var icon = make('span', 'icon', el), name = make('span', 'name', el, tile.label || ''), shown = null;
-      function show(which) { if (which !== shown) { shown = which; drawIcon(icon, which); } }
+      function show(which) { if (which !== shown) { shown = which; if (which === 'app') { drawAppIcon(icon, tile); } else { drawIcon(icon, which); } } }
       show(tile.icon);
       onTap(el, function () {
         if (tile.action === 'page') { goTo(tile.value); } else { act('POST', '/api/press', { tile: tile.id }); }
@@ -157,8 +187,49 @@
     },
     nowPlaying: function (tile, el) {
       var middle = make('div', 'middle', el), track = make('div', 'track', middle), sub = make('div', 'sub', middle);
+      var bar = make('div', 'bar', middle), gone = make('em', '', bar), fill = make('span', '', make('i', '', bar)), total = make('em', 'total', bar);
+      var line = fill.parentNode, dragging = false, wanted = null, askedAt = 0, nudge = null;
+      bar.hidden = true;
+      bar.setAttribute('role', 'slider'); bar.setAttribute('tabindex', '0'); bar.setAttribute('aria-label', 'Track position'); bar.setAttribute('aria-valuemin', '0');
+      function length() { var n = state && state.machine.now; return (n && n.duration) || 0; }
+      function heard() {
+        var n = state.machine.now;
+        return Math.max(0, Math.min(n.duration, Math.floor(n.position + (n.playing ? (now() - n.at) / 1000 : 0))));
+      }
+      function show(spot) {
+        var all = length(), text = clockTime(spot);
+        fill.style.width = spot / all * 100 + '%'; setText(gone, text); setText(total, clockTime(all));
+        bar.setAttribute('aria-valuemax', String(all)); bar.setAttribute('aria-valuenow', String(spot)); bar.setAttribute('aria-valuetext', text + ' of ' + clockTime(all));
+      }
+      function seek() {
+        nudge = null; askedAt = Date.now();
+        call('POST', '/api/seek', { position: wanted }, function (problem) { if (problem) { wanted = null; toast(problem); } });
+      }
+      onDrag(bar, function (point) {
+        var box = line.getBoundingClientRect();
+        if (!length()) { return; }
+        dragging = true;
+        wanted = Math.round(Math.max(0, Math.min(1, (point.clientX - box.left) / box.width)) * length()); show(wanted);
+      }, function (cancelled) {
+        if (!dragging) { return; }
+        dragging = false;
+        if (cancelled) { wanted = null; } else { seek(); }
+      });
+      bar.addEventListener('keydown', function (e) {
+        var step = { 38: 5, 39: 5, 40: -5, 37: -5 }[e.keyCode];
+        if (!step || !length()) { return; }
+        e.preventDefault();
+        wanted = Math.max(0, Math.min(length(), (wanted === null ? heard() : wanted) + step)); show(wanted);
+        clearTimeout(nudge); nudge = setTimeout(seek, 300);
+      }, false);
       return function () {
         var n = state.machine.now;
+        bar.hidden = !(n && n.duration);
+        if (!bar.hidden && !dragging && !nudge) {
+          /* Hold the new spot until the Mac reports it, so the bar does not jump back and forth. */
+          if (wanted !== null && (Math.abs(heard() - wanted) < 5 || Date.now() - askedAt > 4000)) { wanted = null; }
+          show(wanted === null ? heard() : Math.min(wanted, n.duration));
+        }
         setText(track, n ? n.title : 'Nothing playing');
         setText(sub, n ? n.artist + (n.playing ? '' : ' (paused)') : 'Start something in Music or Spotify');
       };
@@ -177,16 +248,7 @@
         if (!waiting) { waiting = setTimeout(push, Math.max(0, 120 - (Date.now() - sent))); }
       }
       function at(y) { var box = el.getBoundingClientRect(); want((box.bottom - y) / box.height * 100); }
-      el.addEventListener('touchstart', function (e) { e.stopPropagation(); e.preventDefault(); dragging = true; at(e.touches[0].clientY); }, false);
-      el.addEventListener('touchmove', function (e) { e.stopPropagation(); e.preventDefault(); at(e.touches[0].clientY); }, false);
-      el.addEventListener('touchend', function () { dragging = false; sent = Date.now(); }, false);
-      el.addEventListener('touchcancel', function () { dragging = false; }, false);
-      el.addEventListener('mousedown', function (e) {
-        dragging = true; at(e.clientY);
-        function move(ev) { at(ev.clientY); }
-        function stop() { dragging = false; document.removeEventListener('mousemove', move, false); document.removeEventListener('mouseup', stop, false); }
-        document.addEventListener('mousemove', move, false); document.addEventListener('mouseup', stop, false);
-      }, false);
+      onDrag(el, function (point) { dragging = true; at(point.clientY); }, function () { dragging = false; sent = Date.now(); });
       el.addEventListener('keydown', function (e) {
         var step = { 38: 5, 39: 5, 40: -5, 37: -5 }[e.keyCode];
         if (step) { e.preventDefault(); want((parseInt(level.textContent, 10) || 0) + step); }
@@ -260,6 +322,7 @@
 
   function render() {
     var current = board.pages[page];
+    swipe = null; shift(0, false); /* A redraw takes away the element under the finger, and its touchend with it. */
     boardEl.innerHTML = ''; dots.innerHTML = ''; updaters = [];
     current.tiles.forEach(function (tile) {
       var slot = make('div', 'slot', boardEl);
@@ -281,17 +344,34 @@
     if (state) { refresh(); }
   }
 
-  /* Swipe between pages */
-  var swipe = null;
-  boardEl.addEventListener('touchstart', function (e) { swipe = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, false);
+  /* Swipe between pages. The board follows the finger, and drags its heels where there is no page to go to. */
+  function shift(x, glide) {
+    toggle(boardEl, 'glide', glide);
+    boardEl.style.webkitTransform = boardEl.style.transform = x ? 'translateX(' + x + 'px)' : '';
+  }
+  function pageAt(dx) { var to = page + (dx < 0 ? 1 : -1); return to >= 0 && to < board.pages.length ? to : -1; }
+  function sideways(dx, dy, least) { return Math.abs(dx) >= least && Math.abs(dx) >= Math.abs(dy) * 1.5; }
+  boardEl.addEventListener('touchstart', function (e) {
+    if (e.touches.length > 1) { swipe = null; shift(0, true); return; }
+    swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY, moving: false };
+  }, false);
+  boardEl.addEventListener('touchmove', function (e) {
+    if (!swipe || !board) { return; }
+    var dx = e.touches[0].clientX - swipe.x, dy = e.touches[0].clientY - swipe.y;
+    if (!swipe.moving && !sideways(dx, dy, 20)) { return; }
+    swipe.moving = true; shift(pageAt(dx) < 0 ? dx / 4 : dx, false);
+  }, false);
   boardEl.addEventListener('touchend', function (e) {
     if (!swipe || !board) { return; }
-    var dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y;
+    var dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y, to = pageAt(dx);
     swipe = null;
-    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.5) { return; }
-    var to = page + (dx < 0 ? 1 : -1);
-    if (to >= 0 && to < board.pages.length) { page = to; render(); }
+    if (to < 0 || !sideways(dx, dy, 70)) { shift(0, true); return; }
+    page = to; render();
+    shift((dx < 0 ? 1 : -1) * Math.round(boardEl.offsetWidth / 3), false);
+    boardEl.offsetWidth; /* Reading this makes Safari start from here instead of skipping to the end. */
+    shift(0, true);
   }, false);
+  boardEl.addEventListener('touchcancel', function () { swipe = null; shift(0, true); }, false);
   document.addEventListener('touchmove', function (e) { if (board && token) { e.preventDefault(); } }, { passive: false });
   document.addEventListener('keydown', function () { document.documentElement.classList.add('keyboard'); }, false);
   document.addEventListener('mousedown', function () { document.documentElement.classList.remove('keyboard'); }, false);

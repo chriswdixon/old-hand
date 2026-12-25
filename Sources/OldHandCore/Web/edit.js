@@ -17,9 +17,35 @@ const VALUES = {
   shortcut: ['Shortcut name', 'As named in the Shortcuts app'], page: ['Page', ''], clock: ['Time zone (blank for this Mac)', 'Europe/Paris'],
   timer: ['Minutes', '5'], pomodoro: ['Minutes of focus', '25'], weather: ['Latitude, longitude', '41.88,-87.63'],
 };
-const SUGGESTED = { playPause: 'play', next: 'next', previous: 'previous', volumeUp: 'speaker', volumeDown: 'speaker', muteToggle: 'speaker', micToggle: 'mic', openApp: 'window', openURL: 'link', keys: 'key', typeText: 'text', shortcut: 'bolt', darkMode: 'moon', keepAwake: 'cup', lock: 'lock', displayOff: 'screen', screenshot: 'camera', page: 'folder' };
+// Each vendor's own Mac defaults. Meet lives in a browser tab, so there is no app to bring forward.
+const MEETINGS = {
+  Zoom: { app: 'us.zoom.xos', keys: { mic: 'cmd+shift+a', video: 'cmd+shift+v', share: 'cmd+shift+s', hand: 'opt+y' } },
+  Teams: { app: 'com.microsoft.teams2', keys: { mic: 'cmd+shift+m', video: 'cmd+shift+o', hand: 'cmd+shift+k', leave: 'cmd+shift+h' } },
+  Meet: { keys: { mic: 'cmd+d', video: 'cmd+e', hand: 'ctrl+cmd+h' } },
+  'Slack huddle': { app: 'com.tinyspeck.slackmacgap', keys: { mic: 'cmd+shift+space', leave: 'cmd+shift+h' } },
+};
+const MEETING_WORDS = { mic: 'mic', video: 'camera', share: 'share', hand: 'hand', leave: 'leave' };
+const SUGGESTED = { playPause: 'play', next: 'next', previous: 'previous', volumeUp: 'speaker', volumeDown: 'speaker', muteToggle: 'speaker', micToggle: 'mic', openApp: 'app', openURL: 'link', keys: 'key', typeText: 'text', shortcut: 'bolt', darkMode: 'moon', keepAwake: 'cup', lock: 'lock', displayOff: 'screen', screenshot: 'camera', page: 'folder' };
 
 let board, devices = [], pageIndex = 0, picked = null, dirty = false;
+const appIcons = {};
+const iconApp = (t) => (t.action === 'openApp' ? t.value : t.action === 'keys' ? t.app : '') || '';
+function showIcon(element, t) {
+  if (t.icon !== 'app') { drawIcon(element, t.icon); return; }
+  const image = appIcons[iconApp(t)];
+  if (image) element.replaceChildren(el('img', { src: image, alt: '' })); else drawIcon(element, 'window');
+}
+let looking = null;
+// Asked for a moment after typing stops. A name that matches nothing is remembered too, as an empty string.
+function findIcons() {
+  clearTimeout(looking);
+  looking = setTimeout(async () => {
+    const names = new Set(board.pages.flatMap((p) => p.tiles).filter((t) => t.icon === 'app').map(iconApp).filter((name) => name && !(name in appIcons)));
+    if (!names.size) return;
+    await Promise.all([...names].map(async (app) => { try { appIcons[app] = (await api('POST', '/api/admin/icon', { app })).image; } catch { appIcons[app] = ''; } }));
+    draw();
+  }, 300);
+}
 const page = () => board.pages[pageIndex];
 const tile = () => page().tiles.find((t) => t.id === picked);
 const newID = () => 't' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -54,7 +80,7 @@ function draw() {
   }
   for (const t of p.tiles) {
     const icon = el('span', { className: 'icon' });
-    if (t.kind === 'button') drawIcon(icon, t.icon);
+    if (t.kind === 'button') showIcon(icon, t);
     const button = el('button', { type: 'button', draggable: true, className: `tile ${t.kind === 'button' ? '' : 'widget'} ${t.id === picked ? 'picked' : ''}`, onclick() { picked = t.id; draw(); fill(); } }, icon, el('span', { textContent: t.label || KINDS[t.kind] }));
     button.style.gridArea = `${t.y + 1} / ${t.x + 1} / span ${t.h} / span ${t.w}`;
     button.ondragstart = (e) => {
@@ -66,6 +92,7 @@ function draw() {
   grid.replaceChildren(...cells);
   for (const name of ['name', 'cols', 'rows']) { const input = $('#page-form').elements[name]; if (document.activeElement !== input) input.value = p[name]; }
   $('#remove-page').disabled = board.pages.length === 1;
+  findIcons();
 }
 
 $('#grid').ondragover = (e) => e.preventDefault();
@@ -92,6 +119,7 @@ function fill() {
   const button = t.kind === 'button', spec = VALUES[button ? t.action : t.kind], toPage = button && t.action === 'page';
   form.querySelectorAll('[data-for=action],[data-for=icon]').forEach((e) => { e.hidden = !button; });
   form.querySelector('[data-for=label]').hidden = ['nowPlaying', 'stats'].includes(t.kind);
+  form.querySelector('[data-for=app]').hidden = !(button && t.action === 'keys'); f.app.value = t.app || '';
   const value = form.querySelector('[data-for=value]'); value.hidden = !spec;
   if (spec) {
     value.querySelector('span').textContent = spec[0]; f.value.placeholder = spec[1]; f.value.value = t.value || '';
@@ -102,6 +130,12 @@ function fill() {
 
 $('#tile-form').oninput = (e) => {
   const t = tile(), { name, value } = e.target; if (!t) return;
+  if (name === 'action' && value.startsWith('meeting:')) {
+    const [, service, what] = value.split(':'), { app, keys } = MEETINGS[service];
+    Object.assign(t, { action: 'keys', value: keys[what], icon: what, label: `${service} ${MEETING_WORDS[what]}` });
+    if (app) t.app = app; else delete t.app;
+    fill(); changed(); return;
+  }
   if (name === 'w' || name === 'h') {
     const size = Number(value), w = name === 'w' ? size : t.w, h = name === 'h' ? size : t.h;
     if (!Number.isInteger(size) || size < 1) return;
@@ -109,8 +143,8 @@ $('#tile-form').oninput = (e) => {
     t[name] = size; changed(); return;
   }
   if (name === 'target') t.value = value; else if (value) t[name] = value; else delete t[name];
-  if (name === 'kind') { delete t.value; delete t.icon; delete t.label; delete t.action; if (value === 'button') { t.action = 'playPause'; t.icon = 'play'; t.label = 'Play'; } fill(); }
-  if (name === 'action') { delete t.value; t.icon = SUGGESTED[value]; t.label = ACTIONS[value]; if (value === 'page') t.value = board.pages[0].id; fill(); }
+  if (name === 'kind') { delete t.value; delete t.icon; delete t.label; delete t.action; delete t.app; if (value === 'button') { t.action = 'playPause'; t.icon = 'play'; t.label = 'Play'; } fill(); }
+  if (name === 'action') { delete t.value; delete t.app; t.icon = SUGGESTED[value]; t.label = ACTIONS[value]; if (value === 'page') t.value = board.pages[0].id; fill(); }
   changed();
 };
 $('#tile-form').onsubmit = $('#page-form').onsubmit = (e) => { e.preventDefault(); save(); };
@@ -153,7 +187,8 @@ function drawDevices() {
     board = data.board; devices = data.devices;
     $('#theme').replaceChildren(...data.themes.map((t) => new Option(t[0].toUpperCase() + t.slice(1), t))); $('#theme').value = board.theme;
     const f = $('#tile-form').elements;
-    f.kind.replaceChildren(...Object.entries(KINDS).map(([k, v]) => new Option(v, k))); f.action.replaceChildren(...Object.entries(ACTIONS).map(([k, v]) => new Option(v, k)));
+    f.kind.replaceChildren(...Object.entries(KINDS).map(([k, v]) => new Option(v, k))); f.action.replaceChildren(...Object.entries(ACTIONS).map(([k, v]) => new Option(v, k)),
+      ...Object.entries(MEETINGS).map(([service, { keys }]) => el('optgroup', { label: service }, ...Object.keys(keys).map((what) => new Option(MEETING_WORDS[what][0].toUpperCase() + MEETING_WORDS[what].slice(1), `meeting:${service}:${what}`)))));
     $('#icons').replaceChildren(...Object.keys(ICONS).map((name) => { const b = el('button', { type: 'button', title: name, onclick() { tile().icon = name; changed(); fill(); } }); b.setAttribute('aria-label', name); drawIcon(b, name); return b; }));
     $('#app').hidden = false; draw(); drawDevices();
   } catch (error) { $('#fatal').textContent = error.message; $('#fatal').hidden = false; }

@@ -28,11 +28,16 @@ public struct Tile: Codable, Equatable {
     public var action: ActionKind?
     /// Meaning depends on the tile: an app name, a URL, a key combo, minutes, a time zone, "lat,lon".
     public var value: String?
+    /// For keyboard shortcuts: the app to bring forward first, by name or bundle identifier.
+    public var app: String?
+
+    /// The app whose icon this tile can show.
+    public var iconApp: String? { action == .openApp ? value : action == .keys ? app : nil }
 
     public init(_ id: String, _ x: Int, _ y: Int, _ w: Int, _ h: Int, _ kind: TileKind = .button,
-                label: String? = nil, icon: String? = nil, action: ActionKind? = nil, value: String? = nil) {
+                label: String? = nil, icon: String? = nil, action: ActionKind? = nil, value: String? = nil, app: String? = nil) {
         self.id = id; self.x = x; self.y = y; self.w = w; self.h = h
-        self.kind = kind; self.label = label; self.icon = icon; self.action = action; self.value = value
+        self.kind = kind; self.label = label; self.icon = icon; self.action = action; self.value = value; self.app = app
     }
 }
 
@@ -76,6 +81,7 @@ public struct Board: Codable, Equatable {
                 let tile = copy.pages[p].tiles[t]
                 let harmless = tile.action == .page || [.clock, .timer, .pomodoro].contains(tile.kind)
                 if !harmless { copy.pages[p].tiles[t].value = nil }
+                copy.pages[p].tiles[t].app = nil
             }
         }
         return copy
@@ -109,8 +115,8 @@ public struct Board: Codable, Equatable {
                         throw BoardError("\"\(name)\" overlaps another tile on \"\(page.name)\".")
                     }
                 }
-                guard (tile.label ?? "").count <= 60, (tile.icon ?? "").count <= 16, (tile.value ?? "").count <= 2000 else {
-                    throw BoardError("\"\(name)\" has a label, icon or value that is too long.")
+                guard (tile.label ?? "").count <= 60, (tile.icon ?? "").count <= 16, (tile.value ?? "").count <= 2000, (tile.app ?? "").count <= 200 else {
+                    throw BoardError("\"\(name)\" has a label, icon, value or app that is too long.")
                 }
                 try validate(tile, name: name, pageIDs: pageIDs)
             }
@@ -162,8 +168,8 @@ public struct Board: Codable, Equatable {
             Tile("next", 5, 1, 1, 1, label: "Skip", icon: "next", action: .next),
             Tile("mic", 0, 2, 2, 2, label: "Microphone", icon: "mic", action: .micToggle),
             Tile("vol", 2, 2, 1, 2, .volume, label: "Volume"),
-            Tile("safari", 3, 2, 1, 1, label: "Safari", icon: "window", action: .openApp, value: "Safari"),
-            Tile("notes", 4, 2, 1, 1, label: "Notes", icon: "text", action: .openApp, value: "Notes"),
+            Tile("safari", 3, 2, 1, 1, label: "Safari", icon: "app", action: .openApp, value: "Safari"),
+            Tile("notes", 4, 2, 1, 1, label: "Notes", icon: "app", action: .openApp, value: "Notes"),
             Tile("desk", 5, 2, 1, 1, label: "Desk", icon: "folder", action: .page, value: "desk"),
             Tile("shot", 3, 3, 1, 1, label: "Snip", icon: "camera", action: .screenshot),
             Tile("dark", 4, 3, 1, 1, label: "Dark mode", icon: "moon", action: .darkMode),
