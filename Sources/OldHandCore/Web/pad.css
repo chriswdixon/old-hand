@@ -48,9 +48,14 @@ button.tile { cursor: pointer; }
 #dots { position: absolute; left: 0; right: 0; bottom: 0; height: 32px; text-align: center; }
 #dots button { height: 32px; padding: 0 12px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; opacity: 0.6; }
 #dots button.on { opacity: 1; text-decoration: underline; }
-#dots .edit { position: absolute; right: 4px; top: 0; }
+#dots .done { position: absolute; right: 4px; top: 0; }
 #dots button.target { opacity: 1; outline: 2px solid currentColor; }
-.cover { position: absolute; top: 5px; right: 5px; bottom: 5px; left: 5px; border: 2px dashed #4aa3ff; border-radius: 10px; }
+.reset { position: absolute; top: 0; right: 0; padding: 14px 16px; font-size: 14px; opacity: 0.8; }
+.cover { position: absolute; top: 5px; right: 5px; bottom: 5px; left: 5px; }
+@keyframes wobble { from { transform: rotate(-0.7deg); } to { transform: rotate(0.7deg); } }
+.editing .tile, .editing .cover { animation: wobble .14s ease-in-out infinite alternate; }
+.editing .slot:nth-child(2n) .tile, .editing .slot:nth-child(2n) .cover { animation-direction: alternate-reverse; }
+.editing .lifted .tile, .editing .lifted .cover { animation: none; }
 .corner { position: absolute; right: -2px; bottom: -2px; width: 40px; height: 40px; }
 .corner:after { content: ""; position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; background: #4aa3ff; border-radius: 10px 0 10px 0; }
 .lifted { z-index: 2; opacity: 0.85; }
@@ -125,4 +130,4 @@ button.tile { cursor: pointer; }
 .full .icon img { left: -6%; top: -6%; width: 112%; height: 112%; }
 .full .icon.words { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .full .name { left: 0; right: auto; bottom: 0; width: 1px; height: 1px; clip: rect(0 0 0 0); }
-@media (prefers-reduced-motion: reduce) { #toast, #board.glide { -webkit-transition: none; transition: none; } .pressed { -webkit-transform: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .editing .slot .tile, .editing .slot .cover { animation: none; } #toast, #board.glide { -webkit-transition: none; transition: none; } .pressed { -webkit-transform: none; transform: none; } }

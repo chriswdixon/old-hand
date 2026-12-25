@@ -5,7 +5,7 @@
   var pairForm = document.getElementById('pair'), toastEl = document.getElementById('toast');
   var memory = {}, token = load('token'), board = null, revision = null, state = null;
   var page = 0, updaters = [], skew = 0, misses = 0, polling = null, toastTimer = null, swipe = null;
-  var editing = false, held = null, saving = false, unsaved = false, pageDots = [];
+  var editing = false, held = null, saving = false, unsaved = false, pageDots = [], slots = [], press = null, carried = null;
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -53,7 +53,7 @@
 
   /* Pairing */
   function unpair() {
-    token = null; save('token', null); board = null; revision = null; editing = saving = unsaved = false; held = null;
+    token = null; save('token', null); board = null; revision = null; editing = saving = unsaved = false; held = carried = null;
     clearTimeout(polling);
     boardEl.hidden = dots.hidden = true; pairForm.hidden = false;
     document.body.className = 'bench';
@@ -109,10 +109,10 @@
   }
 
   /* Taps fire on touchend, because old Safari holds a click back for 300 ms. */
-  function onTap(element, tap, hold) {
-    var start = null, held = false, timer = null, lastTouch = 0;
-    function down() { element.classList.add('pressed'); held = false; if (hold) { timer = setTimeout(function () { held = true; hold(); }, 700); } }
-    function up() { element.classList.remove('pressed'); clearTimeout(timer); }
+  function onTap(element, tap) {
+    var start = null, lastTouch = 0;
+    function down() { element.classList.add('pressed'); }
+    function up() { element.classList.remove('pressed'); }
     element.addEventListener('touchstart', function (e) { start = { x: e.touches[0].clientX, y: e.touches[0].clientY }; down(); }, false);
     element.addEventListener('touchmove', function (e) {
       if (start && Math.abs(e.touches[0].clientX - start.x) + Math.abs(e.touches[0].clientY - start.y) > 20) { start = null; up(); }
@@ -120,13 +120,13 @@
     element.addEventListener('touchcancel', function () { start = null; up(); }, false);
     element.addEventListener('touchend', function (e) {
       up(); lastTouch = Date.now(); e.preventDefault();
-      if (start && !held) { tap(); }
+      if (start) { tap(e); }
       start = null;
     }, false);
     element.addEventListener('mousedown', function () { if (Date.now() - lastTouch > 800) { down(); } }, false);
     element.addEventListener('mouseup', up, false);
     element.addEventListener('mouseleave', up, false);
-    element.addEventListener('click', function () { if (Date.now() - lastTouch > 800 && !held) { tap(); } held = false; }, false);
+    element.addEventListener('click', function (e) { if (Date.now() - lastTouch > 800) { tap(e); } }, false);
   }
 
   /* A drag belongs to the slider: it never reaches the page swipe. */
@@ -295,9 +295,9 @@
       code < 70 ? 'rain' : code < 78 ? 'snow' : code < 83 ? 'showers' : code < 90 ? 'snow showers' : 'thunder';
   }
 
-  /* Tap starts and pauses. Hold resets. The end time is stored, so a reload does not lose it. */
+  /* Tap starts and pauses. The end time is stored, so a reload does not lose it. */
   function countdown(tile, el, phases) {
-    var key = 'timer.' + tile.id, middle = make('div', 'middle', el), figure = make('div', 'figure', middle), sub = make('div', 'sub', middle), t = null;
+    var key = 'timer.' + tile.id, middle = make('div', 'middle', el), figure = make('div', 'figure', middle), sub = make('div', 'sub', middle), again = make('span', 'reset', el, 'Reset'), t = null;
     try { t = JSON.parse(load(key)); } catch (e) { /* start over */ }
     if (!t || !phases[t.phase]) { reset(); }
     function keep() { save(key, JSON.stringify(t)); }
@@ -307,16 +307,18 @@
       setText(figure, two(Math.floor(s / 60)) + ':' + two(s % 60));
       setText(sub, done ? (phases.length > 1 ? phases[t.phase][1] + ' done, tap for ' + phases[(t.phase + 1) % phases.length][1].toLowerCase() : 'Done, tap to reset') :
         phases[t.phase][1] + (t.end ? '' : left < phases[t.phase][0] * 60000 ? ', paused' : ', tap to start'));
+      again.hidden = done || (!t.end && left >= phases[t.phase][0] * 60000 && !t.phase);
       toggle(el, 'on', done);
     }
-    onTap(el, function () {
+    onTap(el, function (e) {
+      if (e.target === again) { reset(); return; }
       var left = t.end ? t.end - now() : t.left;
       if (left <= 0) {
         if (phases.length === 1) { reset(); return; }
         t.phase = (t.phase + 1) % phases.length; t.left = phases[t.phase][0] * 60000; t.end = now() + t.left;
       } else if (t.end) { t.left = left; t.end = null; } else { t.end = now() + t.left; }
       keep(); draw();
-    }, reset);
+    });
     return draw;
   }
 
@@ -325,7 +327,7 @@
   function render() {
     var current = board.pages[page];
     swipe = null; shift(0, false); /* A redraw takes away the element under the finger, and its touchend with it. */
-    boardEl.innerHTML = ''; dots.innerHTML = ''; updaters = [];
+    boardEl.innerHTML = ''; updaters = []; slots = [];
     current.tiles.forEach(function (tile) {
       var slot = make('div', 'slot', boardEl);
       slot.style.left = tile.x / current.cols * 100 + '%'; slot.style.top = tile.y / current.rows * 100 + '%';
@@ -334,9 +336,13 @@
       var el = make(presses ? 'button' : 'div', 'tile ' + tile.kind + (tile.w > 1 && tile.h > 1 ? ' big' : '') + (presses && tile.icon && tile.iconSize === 'full' ? ' full' : ''), slot);
       if (presses) { el.type = 'button'; }
       updaters.push(build[tile.kind](tile, el));
-      if (editing) { cover(slot, tile); }
+      slots.push({ el: slot, tile: tile, hand: editing ? cover(slot, tile) : null });
     });
-    toggle(boardEl, 'editing', editing); pageDots = [];
+    toggle(boardEl, 'editing', editing); drawDots();
+    if (state) { refresh(); }
+  }
+  function drawDots() {
+    dots.innerHTML = ''; pageDots = [];
     if (board.pages.length > 1) {
       board.pages.forEach(function (p, i) {
         var dot = make('button', i === page ? 'on' : '', dots, p.name);
@@ -345,20 +351,17 @@
         onTap(dot, function () { page = i; render(); });
       });
     }
-    var edit = make('button', 'edit', dots, editing ? 'Done' : 'Edit');
-    edit.type = 'button';
-    onTap(edit, function () {
-      editing = !editing; render();
-      if (editing) { toast('Drag to move. Drag a corner to resize.' + (board.pages.length > 1 ? ' Drop on a page name to send it there.' : '')); }
-    });
-    if (state) { refresh(); }
+    if (editing) {
+      var done = make('button', 'done', dots, 'Done');
+      done.type = 'button'; onTap(done, stopEditing);
+    }
   }
 
   /* Editing. A cover over each tile takes the touches, so nothing is pressed by accident. */
   function cover(slot, tile) {
     var sheet = make('div', 'cover', slot);
-    grab(sheet, slot, tile, false);
     grab(make('div', 'corner', sheet), slot, tile, true);
+    return grab(sheet, slot, tile, false);
   }
   function dotAt(point) {
     for (var i = 0; i < pageDots.length; i++) {
@@ -406,7 +409,51 @@
       function stop() { document.removeEventListener('mousemove', move, false); document.removeEventListener('mouseup', stop, false); up(false); }
       document.addEventListener('mousemove', move, false); document.addEventListener('mouseup', stop, false);
     });
+    return { down: down, move: move, up: up };
   }
+
+  /* Press and hold anywhere to start, as on a phone's home screen. The tile under the finger comes along at once.
+     Nothing is redrawn here: that would take away the element the touch belongs to. Sliders are left alone, since
+     resting a finger on one is how it is used. */
+  function startEditing(point, target, carry) {
+    editing = true; swipe = null; shift(0, true); toggle(boardEl, 'editing', true);
+    slots.forEach(function (slot) {
+      slot.hand = cover(slot.el, slot.tile);
+      if (carry && slot.el.contains(target)) { carried = slot.hand; }
+    });
+    drawDots();
+    if (carried) { carried.down(point); }
+    if (!load('knows-editing')) { save('knows-editing', '1'); toast('Drag to move, or drag a corner to resize. Drop on a page name to send it there.'); }
+  }
+  function stopEditing() { editing = false; render(); }
+  function pressStart(target, point, touch) {
+    pressEnd();
+    press = { x: point.clientX, y: point.clientY, wasEditing: editing, timer: null };
+    for (var el = target; el && el !== boardEl; el = el.parentNode) { if (el.getAttribute('role') === 'slider') { return; } }
+    var at = { clientX: point.clientX, clientY: point.clientY };
+    if (!editing) { press.timer = setTimeout(function () { startEditing(at, target, touch); }, 500); }
+  }
+  function pressMove(point) { if (press && Math.abs(point.clientX - press.x) + Math.abs(point.clientY - press.y) > 10) { clearTimeout(press.timer); } }
+  function pressEnd() { if (press) { clearTimeout(press.timer); } }
+  /* These run before the tile's own handlers, and once a tile is carried they keep the touch to themselves. */
+  function carry(name, work) {
+    boardEl.addEventListener(name, function (e) {
+      if (!carried) { return; }
+      e.stopPropagation(); e.preventDefault(); work(e);
+    }, true);
+  }
+  boardEl.addEventListener('touchstart', function (e) { if (e.touches.length > 1) { pressEnd(); } else { pressStart(e.target, e.touches[0], true); } }, true);
+  boardEl.addEventListener('touchmove', function (e) { pressMove(e.touches[0]); }, true);
+  boardEl.addEventListener('touchend', pressEnd, true);
+  boardEl.addEventListener('touchcancel', pressEnd, true);
+  boardEl.addEventListener('mousedown', function (e) { pressStart(e.target, e, false); }, true);
+  boardEl.addEventListener('mousemove', pressMove, true);
+  boardEl.addEventListener('mouseup', pressEnd, true);
+  carry('touchmove', function (e) { carried.move(e.touches[0]); });
+  carry('touchend', function () { var hand = carried; carried = null; hand.up(false); });
+  carry('touchcancel', function () { var hand = carried; carried = null; hand.up(true); });
+  /* A tap on empty space finishes, as long as it is not the press that started this. */
+  boardEl.addEventListener('click', function (e) { if (e.target === boardEl && editing && press && press.wasEditing) { stopEditing(); } }, false);
   /* One save at a time. Each needs the revision the last one made. */
   function keepLayout() {
     if (saving) { unsaved = true; return; }

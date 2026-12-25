@@ -33,7 +33,7 @@ For a full screen board on an iPad, use Share > Add to Home Screen *before* you 
 
 Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and save. Paired tablets update in about a second.
 
-**Rearranging on the tablet.** Tap **Edit** at the bottom right, then drag tiles to move them, drag a corner to resize, or drop one on a page name to send it there. What is in the way moves over. Each change saves as you let go. Tap **Done** when finished. A tablet can only rearrange: adding, removing or changing what a button does still takes the editor on the Mac.
+**Rearranging on the tablet.** Press and hold any button until the tiles wobble, as on a phone's home screen. Drag tiles to move them, drag a corner to resize, or drop one on a page name to send it there. What is in the way moves over. Each change saves as you let go. Tap **Done**, or any empty space, when finished. (Resting a finger on a slider only moves the slider.) A tablet can only rearrange: adding, removing or changing what a button does still takes the editor on the Mac.
 
 | Buttons | Widgets |
 | --- | --- |
