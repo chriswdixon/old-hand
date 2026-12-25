@@ -79,6 +79,7 @@ public final class Router {
     private static let files: [String: (String, String)] = [
         "/": ("pad.html", "text/html; charset=utf-8"),
         "/pad.css": ("pad.css", "text/css; charset=utf-8"),
+        "/themes.css": ("themes.css", "text/css; charset=utf-8"),
         "/pad.js": ("pad.js", "application/javascript; charset=utf-8"),
         "/arrange.js": ("arrange.js", "application/javascript; charset=utf-8"),
         "/awake.js": ("awake.js", "application/javascript; charset=utf-8"),
@@ -198,8 +199,9 @@ public final class Router {
                                clocks: clocks, machine: machine.snapshot(for: store.board)))
         case ("POST", "/api/press"):
             struct Body: Decodable { let tile: String }
-            guard let body = decode(Body.self, request), let tile = store.board.tile(body.tile),
-                  let action = tile.action, tile.kind == .button, action != .page else {
+            guard let body = decode(Body.self, request), let tile = store.board.tile(body.tile) else { return .error(404, "That button is gone.") }
+            if tile.kind == .weather { return attempt { try machine.perform(.openApp, value: "Weather", app: nil) } }
+            guard let action = tile.action, tile.kind == .button, action != .page else {
                 return .error(404, "That button is gone.")
             }
             return attempt { try machine.perform(action, value: tile.value, app: tile.app) }
@@ -225,7 +227,7 @@ public final class Router {
         case ("POST", "/api/player"):
             struct Body: Decodable { let command: ActionKind }
             guard let body = decode(Body.self, request), [.playPause, .next, .previous].contains(body.command) else { return .error(400, "Send playPause, next or previous.") }
-            guard store.board.kinds.contains(.player) else { return .error(404, "This board has no player.") }
+            guard !store.board.kinds.isDisjoint(with: [.nowPlaying, .player]) else { return .error(404, "This board has no player.") }
             return attempt { try machine.perform(body.command, value: nil, app: nil) }
         case ("POST", "/api/art"):
             guard store.board.kinds.contains(.player), let art = machine.artwork() else { return .error(404, "There is no cover.") }

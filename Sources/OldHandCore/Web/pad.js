@@ -5,7 +5,7 @@
   var pairForm = document.getElementById('pair'), toastEl = document.getElementById('toast');
   var memory = {}, token = load('token'), board = null, revision = null, state = null;
   var page = 0, updaters = [], skew = 0, misses = 0, polling = null, toastTimer = null, swipe = null;
-  var editing = false, held = null, saving = false, unsaved = false, pageDots = [], slots = [], press = null, carried = null;
+  var editing = false, held = null, saving = false, unsaved = false, pageDots = [], slots = [], press = null, carried = null, rowsBefore = {};
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -147,7 +147,12 @@
   var appIcons = {};
   function drawAppIcon(element, tile) {
     drawIcon(element, 'window');
-    function show(image) { element.innerHTML = ''; var img = make('img', '', element); img.alt = ''; img.src = image; }
+    function show(image) {
+      element.innerHTML = '';
+      /* A Mac icon has round corners. On a whole-button logo, a larger copy behind it fills them with its own colors. */
+      var full = tile.iconSize === 'full' && tile.icon === 'app';
+      [full ? 'back' : '', ''].slice(full ? 0 : 1).forEach(function (which) { var img = make('img', which, element); img.alt = ''; img.src = image; });
+    }
     if (appIcons[tile.id]) { show(appIcons[tile.id]); return; }
     call('POST', '/api/icon', { tile: tile.id }, function (problem, data) {
       if (!problem && data.image) { appIcons[tile.id] = data.image; show(data.image); }
@@ -207,6 +212,21 @@
     };
   }
 
+  function trackControls(parent) {
+    var box = make('div', 'controls', parent), play = null, playing = null;
+    function control(icon, label, command) {
+      var button = make('button', 'control', box);
+      button.type = 'button'; button.setAttribute('aria-label', label); drawIcon(button, icon);
+      onTap(button, function () { act('POST', '/api/player', { command: command }); });
+      return button;
+    }
+    control('previous', 'Back', 'previous'); play = control('play', 'Play or pause', 'playPause'); control('next', 'Skip', 'next');
+    return { el: box, update: function () {
+      var n = state.machine.now, on = !!(n && n.playing);
+      if (on !== playing) { playing = on; drawIcon(play, on ? 'pause' : 'play'); }
+    } };
+  }
+
   function nameTrack(track, sub) {
     var n = state.machine.now;
     setText(track, n ? n.title : 'Nothing playing');
@@ -245,7 +265,7 @@
   var build = {
     button: function (tile, el) {
       var icon = make('span', 'icon', el), name = make('span', 'name', el, tile.label || ''), shown = null;
-      function show(which) { if (which !== shown) { shown = which; toggle(icon, 'picture', which === 'image'); if (which === 'app' || which === 'image') { drawAppIcon(icon, tile); } else { drawIcon(icon, which); } toggle(icon, 'words', which !== 'app' && which !== 'image' && !ICONS[which]); } }
+      function show(which) { if (which !== shown) { shown = which; toggle(icon, 'picture', which === 'image'); toggle(el, 'bleed', tile.iconSize === 'full' && (which === 'app' || which === 'image')); if (which === 'app' || which === 'image') { drawAppIcon(icon, tile); } else { drawIcon(icon, which); } toggle(icon, 'words', which !== 'app' && which !== 'image' && !ICONS[which]); } }
       show(tile.icon);
       onTap(el, function () {
         if (tile.action === 'page') { goTo(tile.value); } else { act('POST', '/api/press', { tile: tile.id }); }
@@ -270,19 +290,17 @@
       };
     },
     nowPlaying: function (tile, el) {
-      var middle = make('div', 'middle', el), track = make('div', 'track', middle), sub = make('div', 'sub', middle), bar = trackBar(middle);
-      return function () { bar(); nameTrack(track, sub); };
+      var middle = make('div', 'middle', el), track = make('div', 'track', middle), sub = make('div', 'sub', middle), bar = trackBar(middle), controls = trackControls(middle);
+      return function () {
+        /* Under the track when there is room, beside its name when there is not. */
+        var short = el.offsetHeight < 165;
+        toggle(el, 'beside', short && el.offsetWidth >= 260); controls.el.hidden = short && el.offsetWidth < 260;
+        bar(); nameTrack(track, sub); controls.update();
+      };
     },
     player: function (tile, el) {
       var art = make('div', 'art', el), info = make('div', 'info', el), track = make('div', 'track', info), sub = make('div', 'sub', info);
-      var bar = trackBar(info), controls = make('div', 'controls', info), asked = null, play = null, playing = null;
-      function control(icon, label, command) {
-        var button = make('button', 'control', controls);
-        button.type = 'button'; button.setAttribute('aria-label', label); drawIcon(button, icon);
-        onTap(button, function () { act('POST', '/api/player', { command: command }); });
-        return button;
-      }
-      control('previous', 'Back', 'previous'); play = control('play', 'Play or pause', 'playPause'); control('next', 'Skip', 'next');
+      var bar = trackBar(info), controls = trackControls(info), asked = null;
       function cover(id) {
         if (id === asked) { return; }
         asked = id;
@@ -305,9 +323,8 @@
         info.style.top = Math.round(wide || art.hidden ? (h - info.offsetHeight) / 2 : size + gap * 2) + 'px';
       }
       return function () {
-        var n = state.machine.now, on = !!(n && n.playing);
-        bar(); nameTrack(track, sub); cover((n && n.art) || null); layOut();
-        if (on !== playing) { playing = on; drawIcon(play, on ? 'pause' : 'play'); }
+        var n = state.machine.now;
+        bar(); nameTrack(track, sub); controls.update(); cover((n && n.art) || null); layOut();
       };
     },
     battery: function (tile, el) {
@@ -350,6 +367,10 @@
     },
     weather: function (tile, el) {
       var middle = make('div', 'middle', el), figure = make('div', 'figure', middle), sub = make('div', 'sub', middle);
+      el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0'); el.style.cursor = 'pointer';
+      function open() { act('POST', '/api/press', { tile: tile.id }); }
+      onTap(el, open);
+      el.addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 32) { e.preventDefault(); open(); } }, false);
       return function () {
         var w = state.machine.weather[tile.id], problem = state.machine.weatherProblems[tile.id], name = tile.label || (w && w.place);
         setText(figure, w ? Math.round(w.temperature) + '\u00b0' + w.unit : '...');
@@ -409,7 +430,7 @@
       updaters.push(build[tile.kind](tile, el));
       slots.push({ el: slot, tile: tile, hand: editing ? cover(slot, tile) : null });
     });
-    toggle(boardEl, 'editing', editing); drawDots();
+    toggle(boardEl, 'editing', editing); toggle(document.body, 'arranging', editing); drawDots();
     if (state) { refresh(); }
   }
   function drawDots() {
@@ -441,6 +462,8 @@
     }
     return -1;
   }
+  /* How many cells a drag covers. A third of the way into the next one is far enough. */
+  function cells(distance, cell) { return Math.round(distance / cell + (distance > 0 ? 0.17 : -0.17)); }
   function grab(element, slot, tile, sizing) {
     var from = null, last = null, wide = slot.offsetWidth, tall = slot.offsetHeight;
     function down(point) {
@@ -452,20 +475,26 @@
       if (!from) { return; }
       last = { clientX: point.clientX, clientY: point.clientY };
       var dx = last.clientX - from.clientX, dy = last.clientY - from.clientY, over = sizing ? -1 : dotAt(last);
-      if (sizing) { slot.style.width = Math.max(40, wide + dx) + 'px'; slot.style.height = Math.max(40, tall + dy) + 'px'; }
+      if (sizing) {
+        /* It jumps from cell to cell, so what you see is what you get. */
+        var here = board.pages[page], cw = boardEl.offsetWidth / here.cols, ch = boardEl.offsetHeight / here.rows;
+        slot.style.width = Math.max(1, Math.min(here.cols - tile.x, tile.w + cells(dx, cw))) * cw + 'px';
+        slot.style.height = Math.max(1, Math.min(here.rows - tile.y, tile.h + cells(dy, ch))) * ch + 'px';
+      }
       else { slot.style.webkitTransform = slot.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; }
       pageDots.forEach(function (dot, i) { toggle(dot, 'target', i === over); });
     }
     function up(cancelled) {
       if (!from) { return; }
-      var here = board.pages[page], dx = Math.round((last.clientX - from.clientX) / (boardEl.offsetWidth / here.cols));
-      var dy = Math.round((last.clientY - from.clientY) / (boardEl.offsetHeight / here.rows)), over = sizing ? -1 : dotAt(last), fits = true;
+      var here = board.pages[page], count = sizing ? cells : function (distance, cell) { return Math.round(distance / cell); };
+      var dx = count(last.clientX - from.clientX, boardEl.offsetWidth / here.cols), dy = count(last.clientY - from.clientY, boardEl.offsetHeight / here.rows), over = sizing ? -1 : dotAt(last), fits = true;
       from = held = null;
       if (!cancelled && over >= 0) { fits = ARRANGE.send(here, board.pages[over], tile); }
       else if (!cancelled && (dx || dy)) {
-        fits = sizing ? ARRANGE.place(here, tile, tile.x, tile.y, Math.min(here.cols - tile.x, tile.w + dx), Math.min(here.rows - tile.y, tile.h + dy)) :
+        fits = sizing ? ARRANGE.resize(here, tile, tile.w + dx, tile.h + dy) :
           ARRANGE.place(here, tile, tile.x + dx, tile.y + dy, tile.w, tile.h);
       } else { over = -1; cancelled = true; }
+      if (!cancelled && fits) { ARRANGE.trim(here, rowsBefore[here.id]); }
       render();
       if (!fits) { toast(over >= 0 ? 'No room on ' + board.pages[over].name + '.' : 'No room there.'); }
       else if (!cancelled) { if (over >= 0) { toast('Moved to ' + board.pages[over].name + '.'); } keepLayout(); }
@@ -487,14 +516,15 @@
      Nothing is redrawn here: that would take away the element the touch belongs to. Sliders are left alone, since
      resting a finger on one is how it is used. */
   function startEditing(point, target, carry) {
-    editing = true; swipe = null; shift(0, true); toggle(boardEl, 'editing', true);
+    editing = true; swipe = null; shift(0, true); toggle(boardEl, 'editing', true); toggle(document.body, 'arranging', true);
+    board.pages.forEach(function (p) { rowsBefore[p.id] = p.rows; });
     slots.forEach(function (slot) {
       slot.hand = cover(slot.el, slot.tile);
       if (carry && slot.el.contains(target)) { carried = slot.hand; }
     });
     drawDots();
     if (carried) { carried.down(point); }
-    if (!load('knows-editing')) { save('knows-editing', '1'); toast('Drag to move, or drag a corner to resize. Drop on a page name to send it there.'); }
+    if (!load('knows-editing')) { save('knows-editing', '1'); toast('Drag to move, or drag a blue corner to resize. Tap Done when finished.'); }
   }
   function stopEditing() { editing = false; render(); }
   function pressStart(target, point, touch) {
@@ -524,13 +554,13 @@
   carry('touchend', function () { var hand = carried; carried = null; hand.up(false); });
   carry('touchcancel', function () { var hand = carried; carried = null; hand.up(true); });
   /* A tap on empty space finishes, as long as it is not the press that started this. */
-  boardEl.addEventListener('click', function (e) { if (e.target === boardEl && editing && press && press.wasEditing) { stopEditing(); } }, false);
+  boardEl.addEventListener('click', function (e) { if ((e.target === boardEl || e.target.classList.contains('slot')) && editing && press && press.wasEditing) { stopEditing(); } }, false);
   /* One save at a time. Each needs the revision the last one made. */
   function keepLayout() {
     if (saving) { unsaved = true; return; }
     saving = true; unsaved = false;
     call('POST', '/api/layout', { revision: revision, pages: board.pages.map(function (p) {
-      return { id: p.id, tiles: p.tiles.map(function (t) { return { id: t.id, x: t.x, y: t.y, w: t.w, h: t.h }; }) };
+      return { id: p.id, rows: p.rows, tiles: p.tiles.map(function (t) { return { id: t.id, x: t.x, y: t.y, w: t.w, h: t.h }; }) };
     }) }, function (problem, data) {
       saving = false;
       if (problem) { unsaved = false; toast(problem); fetchBoard(); return; }
@@ -570,7 +600,7 @@
   document.addEventListener('touchmove', function (e) { if (board && token) { e.preventDefault(); } }, { passive: false });
   document.addEventListener('keydown', function () { document.documentElement.classList.add('keyboard'); }, false);
   document.addEventListener('mousedown', function () { document.documentElement.classList.remove('keyboard'); }, false);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && token && board) { poll(); } }, false);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { if (editing && !held) { stopEditing(); } } else if (token && board) { poll(); } }, false);
   setInterval(function () { if (state && board) { refresh(); } }, 250);
 
   keepAwake(function () { return !!(token && board); });

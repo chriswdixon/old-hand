@@ -55,6 +55,19 @@ struct Rig {
     }
 }
 
+@Suite struct ThemeTests {
+    @Test func everyThemeHasItsStyles() throws {
+        let rig = try Rig(), reply = rig.send("GET", "/themes.css")
+        let css = String(decoding: reply.body, as: UTF8.self)
+        #expect(reply.status == 200)
+        for theme in Board.themes {
+            for part in [" {", " .tile {", " .tile.on", " .fill {", " .row span", " .bar span", " .row i", " .bar i"] {
+                #expect(css.contains(".\(theme)\(part)"), "\(theme) is missing \(part)")
+            }
+        }
+    }
+}
+
 @Suite struct WidgetTests {
     @Test func readsAirPodsAndSkipsWhatIsNotConnected() {
         let json = #"{"SPBluetoothDataType":[{"device_connected":[{"Sam’s AirPods Pro":{"device_batteryLevelLeft":"81%","device_batteryLevelRight":"79%","device_batteryLevelCase":"40%"}},{"Magic Mouse":{"device_batteryLevelMain":"55%"}},{"Speaker":{}}],"device_not_connected":[{"Old":{"device_batteryLevelMain":"9%"}}]}]}"#
@@ -77,9 +90,11 @@ struct Rig {
     }
     @Test func playerOnlyPlaysAndSkips() throws {
         let rig = try Rig(), headers = try rig.paired()
-        #expect(rig.send("POST", "/api/player", #"{"command":"next"}"#, headers: headers).status == 404)
         #expect(rig.send("POST", "/api/art", headers: headers).status == 404)
         var board = rig.store.board
+        for p in board.pages.indices { board.pages[p].tiles.removeAll { $0.kind == .nowPlaying } }
+        try rig.store.save(board)
+        #expect(rig.send("POST", "/api/player", #"{"command":"next"}"#, headers: headers).status == 404)
         board.pages[0].tiles = [Tile("p", 0, 0, 3, 2, .player)]
         board.pages[1].tiles.removeAll { $0.id == "home2" }
         try rig.store.save(board)
@@ -88,6 +103,15 @@ struct Rig {
         #expect(rig.send("POST", "/api/player", #"{"command":"sleep"}"#, headers: headers).status == 400)
         #expect(rig.machine.performed.map(\.0) == [.next])
         #expect(String(decoding: rig.send("POST", "/api/art", headers: headers).body, as: UTF8.self).contains("image\\/jpeg") || String(decoding: rig.send("POST", "/api/art", headers: headers).body, as: UTF8.self).contains("image/jpeg"))
+    }
+    @Test func weatherOpensItsApp() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        var board = rig.store.board
+        board.pages[0].tiles = [Tile("w", 0, 0, 1, 1, .weather, value: "41.88,-87.63"), Tile("n", 1, 0, 3, 1, .nowPlaying)]
+        try rig.store.save(board)
+        #expect(rig.send("POST", "/api/press", #"{"tile":"w"}"#, headers: headers).status == 200)
+        #expect(rig.send("POST", "/api/player", #"{"command":"next"}"#, headers: headers).status == 200)
+        #expect(rig.machine.performed.map(\.0) == [.openApp, .next])
     }
     @Test func ownPictures() throws {
         let rig = try Rig(), headers = try rig.paired(), admin = ["x-oldhand-admin": rig.router.adminToken]
@@ -139,6 +163,7 @@ struct Rig {
         #expect(rig.send("POST", "/api/layout", try body(now) { edit(&$0, "dark") { $0["id"] = "lock" } }, headers: headers).status == 422)
         #expect(rig.send("POST", "/api/layout", try body(now) { $0.removeLast() }, headers: headers).status == 422)
         #expect(rig.store.revision == now)
+        #expect(throws: BoardError.self) { try rig.store.board.arranged(JSONDecoder().decode(Layout.self, from: Data(#"{"revision":1,"pages":[{"id":"home","rows":13,"tiles":[]}]}"#.utf8))) }
         // An editor that loaded before the tablet's change must not undo it.
         let board = String(decoding: try JSONEncoder().encode(before), as: UTF8.self)
         let admin = ["x-oldhand-admin": rig.router.adminToken, "x-oldhand-revision": String(start)]

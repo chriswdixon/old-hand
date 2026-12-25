@@ -1,0 +1,107 @@
+/* One class on the body per theme. The editor uses this file too, for its samples. No custom properties: iOS 9. */
+
+/* Bench: a tool chest. Green enamel, cream keys, brass for anything switched on. */
+.bench { background: #1f4037; color: #f3ead7; }
+.bench .tile { background: #17322b; }
+.bench button.tile { background: #f3ead7; color: #20302b; box-shadow: 0 4px 0 #b9ae95; height: calc(100% - 4px); }
+.bench button.tile.pressed { box-shadow: 0 2px 0 #b9ae95; }
+.bench .tile.on, .bench button.tile.on { background: #e0b13c; box-shadow: 0 4px 0 #a47c1d; }
+.bench .fill { background: #7f5d10; } .bench .row span, .bench .bar span { background: #e0b13c; }
+.bench .row i, .bench .bar i { background: #0f241f; }
+.bench .level { color: #f3ead7; }
+
+/* Chalk: outlines on slate, a different stick for each state. */
+.chalk { background: #2b2f33; color: #f1f0ea; font-family: "Chalkboard SE", "Comic Neue", "Avenir Next", sans-serif; }
+.chalk .tile { background: transparent; border: 2px solid #767c81; border-radius: 14px 10px 16px 9px; }
+.chalk button.tile { border-color: #f1f0ea; }
+.chalk button.tile.pressed { background: #3d4348; }
+.chalk .tile.on { color: #ffd97a; border-color: #ffd97a; }
+.chalk .fill { background: #47708a; } .chalk .row span, .chalk .bar span { background: #9fd0ec; } .chalk .row i, .chalk .bar i { background: #454b50; }
+
+/* Linen: the light one. Navy thread, tomato when on. */
+.linen { background: #e4ddcf; color: #22304f; }
+.linen .tile { background: #f5f1e8; border: 1px dashed #8c93a5; border-radius: 6px; }
+.linen button.tile { border: 2px solid #22304f; }
+.linen button.tile.pressed { background: #d6deee; }
+.linen .tile.on, .linen button.tile.on { background: #b93a22; border-color: #b93a22; color: #fff; }
+.linen .fill { background: #a9b8da; } .linen .row span, .linen .bar span { background: #22304f; } .linen .row i, .linen .bar i { background: #d3ccbd; }
+
+/* Tide: low light, for a desk at night. */
+.tide { background: #071d2b; color: #cfe6ea; }
+.tide .tile { background: #0c2b3d; border-radius: 22px; }
+.tide button.tile { background: #12405a; }
+.tide button.tile.pressed { background: #1b5878; }
+.tide .tile.on, .tide button.tile.on { background: #f08a6c; color: #071d2b; }
+.tide .fill { background: #196675; } .tide .row span, .tide .bar span { background: #5cc4c0; } .tide .row i, .tide .bar i { background: #06222f; }
+
+/* Ink: true black, so an OLED tablet lights only what it must. The highest contrast here. */
+.ink { background: #000; color: #fff; font-family: "Helvetica Neue", Roboto, sans-serif; }
+.ink .tile { background: #000; border: 1px solid #4a4a4a; border-radius: 4px; }
+.ink button.tile { border: 2px solid #fff; }
+.ink button.tile.pressed { background: #333; }
+.ink .tile.on, .ink button.tile.on { background: #fff; color: #000; }
+.ink .fill { background: #4d4d4d; } .ink .row span, .ink .bar span { background: #fff; } .ink .row i, .ink .bar i { background: #3a3a3a; }
+
+/* Walnut: a hi-fi. Wood case, brushed keys, a warm lamp behind the dial. */
+.walnut { background: #4a2c1a; background: linear-gradient(90deg, #4a2c1a, #5b3822 22%, #472a18 48%, #5a3620 74%, #45281a); color: #f6e7cf; font-family: "Gill Sans", "Avenir Next", sans-serif; }
+.walnut .tile { background: #1c1512; border-radius: 5px; }
+.walnut button.tile { background: #cfc8bb; background: linear-gradient(#dcd6ca, #bdb5a6); color: #2a1c13; box-shadow: 0 3px 0 #24140b; height: calc(100% - 3px); }
+.walnut button.tile.pressed { background: #b3ab9b; box-shadow: 0 1px 0 #24140b; }
+.walnut .tile.on, .walnut button.tile.on { background: #ffb547; color: #2a1c13; }
+.walnut .fill { background: #8f4f12; } .walnut .row span, .walnut .bar span { background: #ffb547; } .walnut .row i, .walnut .bar i { background: #3d2f27; }
+
+/* Adder: a desk calculator. Putty case, dark keys, one orange. */
+.adder { background: #cbc5b6; color: #26262a; font-family: "Helvetica Neue", Roboto, sans-serif; }
+.adder .tile { background: #a9b39a; border-radius: 6px; }
+.adder button.tile { background: #3b3b41; color: #f4f1e8; box-shadow: 0 4px 0 #1f1f23; height: calc(100% - 4px); border-radius: 8px; }
+.adder button.tile.pressed { box-shadow: 0 2px 0 #1f1f23; }
+.adder .tile.on, .adder button.tile.on { background: #f07a24; color: #26180c; box-shadow: 0 4px 0 #a34c0e; }
+.adder .fill { background: #8a987a; } .adder .row span, .adder .bar span { background: #26262a; } .adder .row i, .adder .bar i { background: #8d977e; }
+
+/* Phosphor: an amber terminal. What is on is printed in reverse. */
+.phosphor { background: #140d02; color: #ffb52e; font-family: Menlo, "Droid Sans Mono", monospace; }
+.phosphor .tile { background: #140d02; border: 1px solid #6b4a10; border-radius: 0; }
+.phosphor button.tile { border: 1px solid #ffb52e; background: #231703; }
+.phosphor button.tile.pressed { background: #4a3208; }
+.phosphor .tile.on, .phosphor button.tile.on { background: #ffb52e; color: #140d02; }
+.phosphor .fill { background: #573a08; } .phosphor .row span, .phosphor .bar span { background: #ffb52e; } .phosphor .row i, .phosphor .bar i { background: #3d2a08; }
+
+/* Blueprint: white line on blue, with the grid showing through. */
+.blueprint { color: #f2f7ff; font-family: "DIN Alternate", "Avenir Next", Roboto, sans-serif; background-color: #1d4f9c;
+  background-image: linear-gradient(rgba(255,255,255,.09) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.09) 1px, transparent 1px); background-size: 24px 24px; }
+.blueprint .tile { background: transparent; border: 1px dashed #b9d0f5; border-radius: 0; }
+.blueprint button.tile { background: #18458a; border: 2px solid #f2f7ff; }
+.blueprint button.tile.pressed { background: #2c66bd; }
+.blueprint .tile.on, .blueprint button.tile.on { background: #f2f7ff; color: #18458a; }
+.blueprint .fill { background: #3a6fbd; } .blueprint .row span, .blueprint .bar span { background: #f2f7ff; } .blueprint .row i, .blueprint .bar i { background: #14396f; }
+
+/* Gazette: the morning paper. Ink, rules, and red for the late news. */
+.gazette { background: #f7f5ef; color: #161616; font-family: Georgia, "Noto Serif", serif; }
+.gazette .tile { background: transparent; border-top: 4px double #161616; border-bottom: 1px solid #161616; border-radius: 0; }
+.gazette button.tile { background: #fff; border: 1px solid #161616; }
+.gazette button.tile.pressed { background: #dedacd; }
+.gazette .tile.on, .gazette button.tile.on { background: #a8201a; border-color: #a8201a; color: #fff; }
+.gazette .fill { background: #cfcabb; } .gazette .row span, .gazette .bar span { background: #161616; } .gazette .row i, .gazette .bar i { background: #cfcabb; }
+
+/* Sherbet: the sweet shop. Four flavors, dealt out in turn. */
+.sherbet { background: #ffe3ea; color: #4b2140; font-family: "Arial Rounded MT Bold", "Avenir Next", Roboto, sans-serif; }
+.sherbet .tile { background: #fff6f8; border-radius: 24px; }
+.sherbet button.tile { background: #ffc4a3; }
+.sherbet .slot:nth-child(4n+1) button.tile { background: #b5e8d5; } .sherbet .slot:nth-child(4n+2) button.tile { background: #ffe08a; } .sherbet .slot:nth-child(4n+3) button.tile { background: #cfc6ff; }
+.sherbet .slot button.tile.pressed { background: #fff; }
+.sherbet .tile.on, .sherbet button.tile.on, .sherbet .slot button.tile.on { background: #a8206b; color: #fff; }
+.sherbet .fill { background: #ffb3c9; } .sherbet .row span, .sherbet .bar span { background: #d13a7e; } .sherbet .row i, .sherbet .bar i { background: #f8d3de; }
+
+/* Arcade: a dark room and lit edges. */
+.arcade { background: #160b2e; color: #f4ecff; font-family: Futura, "Avenir Next", Roboto, sans-serif; }
+.arcade .tile { background: #21123f; border-radius: 12px; }
+.arcade button.tile { background: #2b1754; border: 2px solid #35d6e8; }
+.arcade button.tile.pressed { background: #47288a; }
+.arcade .tile.on, .arcade button.tile.on { background: #ff4fa0; border-color: #ff4fa0; color: #1c0620; }
+.arcade .fill { background: #7a2b86; } .arcade .row span, .arcade .bar span { background: #35d6e8; } .arcade .row i, .arcade .bar i { background: #0f0722; }
+
+/* Custom starts plain. Override it in custom.css. */
+.custom { background: #222; color: #fff; }
+.custom .tile { background: #333; }
+.custom .tile.on { background: #fff; color: #222; }
+.custom .fill { background: #6a6a6a; } .custom .row span, .custom .bar span { background: #888; } .custom .row i, .custom .bar i { background: #111; }

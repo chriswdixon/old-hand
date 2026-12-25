@@ -44,6 +44,7 @@ button.tile { cursor: pointer; }
 .art img, .art svg { display: block; width: 100%; height: 100%; object-fit: cover; } .art svg { padding: 22%; opacity: 0.5; }
 .info { position: absolute; right: 14px; }
 .info .controls { margin-top: 6px; }
+.beside .controls { position: absolute; right: 0; top: -2px; width: 150px; } .beside .track, .beside .sub { margin-right: 160px; }
 .control { width: 33.33%; height: 48px; border: 0; background: none; color: inherit; padding: 0; cursor: pointer; }
 .control svg { display: block; width: 30px; height: 30px; margin: 0 auto; pointer-events: none; }
 .roomy .track { font-size: 32px; } .roomy .sub { font-size: 20px; margin-bottom: 14px; }
@@ -58,7 +59,9 @@ button.tile { cursor: pointer; }
 #dots { position: absolute; left: 0; right: 0; bottom: 0; height: 32px; text-align: center; }
 #dots button { height: 32px; padding: 0 12px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; opacity: 0.6; }
 #dots button.on { opacity: 1; text-decoration: underline; }
-#dots .done { position: absolute; right: 4px; top: 0; }
+/* While arranging, the bottom bar grows to hold a Done button nobody can miss. */
+.arranging #board { bottom: 72px; } .arranging #dots { height: 64px; padding-right: 130px; } .arranging #dots button { height: 60px; }
+.arranging #dots .done { position: absolute; right: 13px; top: 4px; width: 112px; height: 48px; border-radius: 10px; background: #1769d2; color: #fff; font-size: 18px; opacity: 1; }
 #dots button.target { opacity: 1; outline: 2px solid currentColor; }
 .reset { position: absolute; top: 0; right: 0; padding: 14px 16px; font-size: 14px; opacity: 0.8; }
 .cover { position: absolute; top: 5px; right: 5px; bottom: 5px; left: 5px; }
@@ -66,8 +69,8 @@ button.tile { cursor: pointer; }
 .editing .tile, .editing .cover { animation: wobble .14s ease-in-out infinite alternate; }
 .editing .slot:nth-child(2n) .tile, .editing .slot:nth-child(2n) .cover { animation-direction: alternate-reverse; }
 .editing .lifted .tile, .editing .lifted .cover { animation: none; }
-.corner { position: absolute; right: -2px; bottom: -2px; width: 40px; height: 40px; }
-.corner:after { content: ""; position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; background: #4aa3ff; border-radius: 10px 0 10px 0; }
+.corner { position: absolute; right: -2px; bottom: -2px; width: 56px; height: 56px; }
+.corner:after { content: ""; position: absolute; right: 0; bottom: 0; width: 30px; height: 30px; background: #4aa3ff; border-radius: 10px 0 10px 0; }
 .lifted { z-index: 2; opacity: 0.85; }
 #toast {
   position: absolute; left: 50%; bottom: 44px; max-width: 90%; padding: 12px 18px; border-radius: 8px; font-size: 15px;
@@ -81,46 +84,6 @@ button.tile { cursor: pointer; }
 #pair label { display: block; margin: 24px 0 6px; }
 #pair input { width: 100%; padding: 10px 14px; font: inherit; font-size: 40px; letter-spacing: 0.08em; border: 2px solid #1d1d1b; border-radius: 8px; background: #fff; color: #1d1d1b; -webkit-user-select: text; user-select: text; }
 #pair button { width: 100%; margin: 14px 0; padding: 14px; font: inherit; font-size: 18px; border: 0; border-radius: 8px; background: #e0b13c; color: #1d1d1b; }
-
-/* Bench: a tool chest. Green enamel, cream keys, brass for anything switched on. */
-.bench { background: #1f4037; color: #f3ead7; }
-.bench .tile { background: #17322b; }
-.bench button.tile { background: #f3ead7; color: #20302b; box-shadow: 0 4px 0 #b9ae95; height: calc(100% - 4px); }
-.bench button.tile.pressed { box-shadow: 0 2px 0 #b9ae95; }
-.bench .on, .bench button.tile.on { background: #e0b13c; box-shadow: 0 4px 0 #a47c1d; }
-.bench .fill { background: #8a6614; } .bench .row span, .bench .bar span { background: #e0b13c; }
-.bench .row i, .bench .bar i { background: #0f241f; }
-.bench .level { color: #f3ead7; }
-
-/* Chalk: outlines on slate, a different stick for each state. */
-.chalk { background: #2b2f33; color: #f1f0ea; font-family: "Chalkboard SE", "Comic Neue", "Avenir Next", sans-serif; }
-.chalk .tile { background: transparent; border: 2px solid #767c81; border-radius: 14px 10px 16px 9px; }
-.chalk button.tile { border-color: #f1f0ea; }
-.chalk button.tile.pressed { background: #3d4348; }
-.chalk .tile.on { color: #ffd97a; border-color: #ffd97a; }
-.chalk .fill { background: #47708a; } .chalk .row span, .chalk .bar span { background: #9fd0ec; } .chalk .row i, .chalk .bar i { background: #454b50; }
-
-/* Linen: the light one. Navy thread, tomato when on. */
-.linen { background: #e4ddcf; color: #22304f; }
-.linen .tile { background: #f5f1e8; border: 1px dashed #8c93a5; border-radius: 6px; }
-.linen button.tile { border: 2px solid #22304f; }
-.linen button.tile.pressed { background: #d6deee; }
-.linen .tile.on, .linen button.tile.on { background: #b93a22; border-color: #b93a22; color: #fff; }
-.linen .fill { background: #a9b8da; } .linen .row span, .linen .bar span { background: #22304f; } .linen .row i, .linen .bar i { background: #d3ccbd; }
-
-/* Tide: low light, for a desk at night. */
-.tide { background: #071d2b; color: #cfe6ea; }
-.tide .tile { background: #0c2b3d; border-radius: 22px; }
-.tide button.tile { background: #12405a; }
-.tide button.tile.pressed { background: #1b5878; }
-.tide .tile.on, .tide button.tile.on { background: #f08a6c; color: #071d2b; }
-.tide .fill { background: #1f7a8c; } .tide .row span, .tide .bar span { background: #5cc4c0; } .tide .row i, .tide .bar i { background: #06222f; }
-
-/* Custom starts plain. Override it in custom.css. */
-.custom { background: #222; color: #fff; }
-.custom .tile { background: #333; }
-.custom .tile.on { background: #fff; color: #222; }
-.custom .fill, .custom .row span, .custom .bar span { background: #888; } .custom .row i, .custom .bar i { background: #111; }
 
 @media (max-width: 600px), (max-height: 480px) {
   .icon { left: 9px; top: 9px; width: 24px; height: 24px; font-size: 20px; line-height: 24px; }
@@ -136,10 +99,13 @@ button.tile { cursor: pointer; }
 /* The icon takes the whole button. The label stays for screen readers. */
 .full .icon { left: 0; top: 0; width: 100%; height: 100%; font-size: 11vmin; line-height: 1; }
 .full .icon svg, .full .icon img { position: absolute; left: 8%; top: 8%; width: 84%; height: 84%; object-fit: contain; }
-/* Mac app icons come with a clear margin, which would leave them looking small. */
-.full .icon img { left: -6%; top: -6%; width: 112%; height: 112%; }
-.icon.picture img { object-fit: contain; }
+/* A logo or picture is the key: no edge, no shadow. Mac app icons have a clear margin, so they are drawn larger to lose it. */
+button.tile.full.bleed { border: 0; box-shadow: none !important; height: 100%; background: none; }
+.full .icon img { left: -15%; top: -15%; width: 130%; height: 130%; object-fit: cover; }
+.full .icon img.back { left: -45%; top: -45%; width: 190%; height: 190%; }
 .full .icon.picture img { left: 0; top: 0; width: 100%; height: 100%; }
+.bleed.pressed { opacity: 0.75; }
+.bleed.on:after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border: 5px solid #fff; border-radius: inherit; box-shadow: inset 0 0 0 2px #1d1d1b; }
 .full .icon.words { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .full .name { left: 0; right: auto; bottom: 0; width: 1px; height: 1px; clip: rect(0 0 0 0); }
 @media (prefers-reduced-motion: reduce) { .editing .slot .tile, .editing .slot .cover { animation: none; } #toast, #board.glide { -webkit-transition: none; transition: none; } .pressed { -webkit-transform: none; transform: none; } }

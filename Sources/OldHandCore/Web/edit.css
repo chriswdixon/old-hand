@@ -11,7 +11,15 @@ button { padding: 7px 14px; border: 1px solid #857b64; border-radius: 6px; backg
 button:hover { background: #fff; }
 button.main { background: #e0b13c; border-color: #e0b13c; font-weight: 600; } button.main:disabled { opacity: .5; cursor: default; }
 input, select { width: 100%; padding: 7px 9px; border: 1px solid #857b64; border-radius: 6px; background: #fff; }
-header select { width: auto; margin-left: 6px; }
+#themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin: 0 0 18px; padding: 0; border: 0; }
+#themes legend { padding: 0; margin-bottom: 6px; }
+#themes label { font-size: 13px; text-align: center; cursor: pointer; }
+#themes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sample { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; height: 52px; padding: 8px 6px; margin-bottom: 4px; border-radius: 8px; pointer-events: none; }
+.sample .tile { position: relative; overflow: hidden; padding: 0; height: 100%; min-width: 0; font: inherit; font-size: 13px; line-height: 1; display: flex; align-items: center; justify-content: center; }
+.sample button { border: 0; color: inherit; } .sample .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 40%; } .sample b { position: relative; }
+#themes input:checked + .sample { box-shadow: 0 0 0 3px #f3ead7, 0 0 0 6px #20302b; }
+#themes input:focus-visible + .sample { outline: 3px solid #2673c9; outline-offset: 6px; }
 :focus-visible { outline: 3px solid #2673c9; outline-offset: 2px; }
 #tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 #tabs .on { background: #1f4037; color: #f3ead7; }
@@ -32,3 +40,5 @@ label { display: block; } aside form > label, .pair { margin-bottom: 14px; }
 #devices { list-style: none; padding: 0; margin: 0; } #devices li { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-top: 1px solid #cfc4aa; }
 @media (max-width: 860px) { #app { grid-template-columns: 1fr; } #page-form, header { flex-wrap: wrap; } }
 #grid .full { padding: 4px; } #grid .full .icon { flex: 1; min-height: 0; height: auto; display: flex; align-items: center; justify-content: center; font-size: 34px; } #grid .full svg, #grid .full img { width: 100%; height: 100%; object-fit: contain; } #grid .full .icon + span { display: none; }
+#grid .bleed { position: relative; padding: 0; } #grid .bleed .icon { position: absolute; inset: 0; overflow: hidden; } #grid .bleed img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#grid .bleed img.front { inset: -15%; width: 130%; height: 130%; } #grid .bleed img.back { inset: -45%; width: 190%; height: 190%; }

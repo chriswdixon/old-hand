@@ -64,8 +64,8 @@ final class MacMachine: Machine {
         case .lock: if !SystemCalls.lockScreen() { try press(KeyCombo("ctrl+cmd+q")) }
         case .displayOff: try run("/usr/bin/pmset", ["displaysleepnow"])
         // The Mac's own screenshot keys. Taking the picture here instead would need Screen Recording.
-        case .screenshot: try press(KeyCombo("ctrl+cmd+shift+4"))
-        case .screenshotFile: try press(KeyCombo("cmd+shift+3"))
+        case .screenshot: try snap(KeyCombo("ctrl+cmd+shift+4"))
+        case .screenshotFile: try snap(KeyCombo("cmd+shift+3"))
         case .sleep: try run("/usr/bin/pmset", ["sleepnow"])
         case .brightnessUp: if !SystemCalls.changeBrightness(by: 0.0625) { try mediaKey(2) }
         case .brightnessDown: if !SystemCalls.changeBrightness(by: -0.0625) { try mediaKey(3) }
@@ -221,6 +221,11 @@ final class MacMachine: Machine {
             event?.post(tap: .cghidEventTap)
             usleep(40_000)
         }
+    }
+
+    /// Without Accessibility, the Mac's own Screenshot bar does the job with one more click.
+    private func snap(_ combo: KeyCombo) throws {
+        if AXIsProcessTrusted() { try press(combo) } else { try run("/usr/bin/open", ["/System/Applications/Utilities/Screenshot.app"]) }
     }
 
     private func press(_ combo: KeyCombo) throws {

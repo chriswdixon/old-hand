@@ -5,17 +5,12 @@ enum Permissions {
     private static var watch: Timer?
     static var allowed: Bool { AXIsProcessTrusted() }
 
-    /// The first time, macOS has to put Old Hand on the list, and its own prompt does that and leads to the switch.
-    /// After that the prompt is only in the way, so go straight to the switch.
+    /// macOS does not always put an app on its Accessibility list by itself, which leaves a page with no switch to turn on.
+    /// So open the page and show the app in Finder next to it, ready to drag in.
     static func ask(changed: @escaping () -> Void) {
         guard !allowed else { changed(); return }
-        let key = "askedForAccessibility"
-        if UserDefaults.standard.bool(forKey: key), let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(page)
-        } else {
-            UserDefaults.standard.set(true, forKey: key)
-            MacMachine.askAccessibility()
-        }
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+        if let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(page) }
         watch?.invalidate()
         let until = Date().addingTimeInterval(600)
         watch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { timer in

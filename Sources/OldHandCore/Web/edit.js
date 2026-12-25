@@ -49,7 +49,7 @@ const iconApp = (t) => (['openApp', 'quitApp'].includes(t.action) ? t.value : ['
 function showIcon(element, t) {
   if (!['app', 'image'].includes(t.icon)) { drawIcon(element, t.icon); return; }
   const image = t.icon === 'image' ? pictures[t.image] : appIcons[iconApp(t)];
-  if (image) element.replaceChildren(el('img', { src: image, alt: '' })); else drawIcon(element, 'window');
+  if (image) element.replaceChildren(...(t.icon === 'app' && t.iconSize === 'full' ? ['back', 'front'] : ['']).map((className) => el('img', { className, src: image, alt: '' }))); else drawIcon(element, 'window');
 }
 let looking = null;
 // Asked for a moment after typing stops. A name that matches nothing is remembered too, as an empty string.
@@ -99,7 +99,7 @@ function draw() {
   for (const t of p.tiles) {
     const icon = el('span', { className: 'icon' });
     if (t.kind === 'button') showIcon(icon, t);
-    const button = el('button', { type: 'button', draggable: true, className: `tile ${t.kind === 'button' ? '' : 'widget'} ${t.id === picked ? 'picked' : ''} ${t.kind === 'button' && t.icon && t.iconSize === 'full' ? 'full' : ''}`, onclick() { picked = t.id; draw(); fill(); } }, icon, el('span', { textContent: t.label || KINDS[t.kind] }));
+    const button = el('button', { type: 'button', draggable: true, className: `tile ${t.kind === 'button' ? '' : 'widget'} ${t.id === picked ? 'picked' : ''} ${t.kind === 'button' && t.icon && t.iconSize === 'full' ? 'full' : ''} ${t.iconSize === 'full' && ['app', 'image'].includes(t.icon) ? 'bleed' : ''}`, onclick() { picked = t.id; draw(); fill(); } }, icon, el('span', { textContent: t.label || KINDS[t.kind] }));
     button.style.gridArea = `${t.y + 1} / ${t.x + 1} / span ${t.h} / span ${t.w}`;
     button.ondragstart = (e) => {
       const box = button.getBoundingClientRect();
@@ -206,7 +206,14 @@ $('#page-form').oninput = (e) => {
   if (page().tiles.some((t) => (name === 'cols' ? t.x + t.w : t.y + t.h) > size)) { say('A tile is in the way'); return; }
   page()[name] = size; changed();
 };
-$('#theme').onchange = (e) => { board.theme = e.target.value; changed(); };
+$('#themes').onchange = (e) => { board.theme = e.target.value; changed(); };
+// A widget, a button and a button that is on, drawn with the theme's real styles.
+function themeSample(theme) {
+  const button = (on) => el('button', { type: 'button', className: 'tile' + (on ? ' on' : ''), tabIndex: -1, textContent: 'A' });
+  const sample = el('span', { className: 'sample ' + theme }, el('span', { className: 'tile' }, el('span', { className: 'fill' }), el('b', { textContent: '40' })), button(false), button(true));
+  sample.setAttribute('aria-hidden', 'true');
+  return el('label', {}, el('input', { type: 'radio', name: 'theme', value: theme, checked: theme === board.theme }), sample, theme[0].toUpperCase() + theme.slice(1));
+}
 
 async function save() {
   if (!dirty) return;
@@ -231,7 +238,7 @@ function drawDevices() {
   try {
     const data = await api('GET', '/api/admin/board');
     board = data.board; revision = data.revision; devices = data.devices;
-    $('#theme').replaceChildren(...data.themes.map((t) => new Option(t[0].toUpperCase() + t.slice(1), t))); $('#theme').value = board.theme;
+    $('#themes').append(...data.themes.map(themeSample));
     const f = $('#tile-form').elements;
     f.kind.replaceChildren(...Object.entries(KINDS).map(([k, v]) => new Option(v, k))); f.action.replaceChildren(
       ...Object.entries(ACTION_GROUPS).map(([group, actions]) => el('optgroup', { label: group }, ...Object.entries(actions).map(([k, v]) => new Option(v, k)))),

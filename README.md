@@ -33,7 +33,7 @@ For a full screen board on an iPad, use Share > Add to Home Screen *before* you 
 
 Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and save. Paired tablets update in about a second.
 
-**Rearranging on the tablet.** Press and hold any button until the tiles wobble, as on a phone's home screen. Drag tiles to move them, drag a corner to resize, or drop one on a page name to send it there. What is in the way moves over. Each change saves as you let go. Tap **Done**, or any empty space, when finished. (Resting a finger on a slider only moves the slider.) A tablet can only rearrange: adding, removing or changing what a button does still takes the editor on the Mac.
+**Rearranging on the tablet.** Press and hold any button until the tiles wobble, as on a phone's home screen. Drag tiles to move them, drag a corner to resize, or drop one on a page name to send it there. What is in the way moves over, and a full page gets another row when you make a tile bigger. Each change saves as you let go. Tap the blue **Done** button when finished. (Resting a finger on a slider only moves the slider.) A tablet can only rearrange: adding, removing or changing what a button does still takes the editor on the Mac.
 
 | Buttons | Widgets |
 | --- | --- |
@@ -47,7 +47,7 @@ Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and sa
 
 **Volume.** When a tablet changes the volume or mutes the speakers, a small display in the corner of the Mac shows the new level.
 
-**Weather.** Type a place the way you would say it: `Chicago, IL`, `Paris, France` or a ZIP code. Coordinates like `41.88,-87.63` work too.
+**Weather.** Type a place the way you would say it: `Chicago, IL`, `Paris, France` or a ZIP code. Coordinates like `41.88,-87.63` work too. Tap the tile to open the Weather app on your Mac.
 
 Swipe left or right to change page, or tap its name at the bottom.
 
@@ -75,7 +75,7 @@ Swipe left or right to change page, or tap its name at the bottom.
 
 Any "Press a shortcut" tile can name an app this way.
 
-Themes: Bench, Chalk, Linen and Tide. For your own, pick **Custom** and write `~/Library/Application Support/OldHand/custom.css`. The class names are in [pad.css](Sources/OldHandCore/Web/pad.css). The board itself is `board.json` in the same folder.
+Themes: Bench, Chalk, Linen, Tide, Ink, Walnut, Adder, Phosphor, Blueprint, Gazette, Sherbet and Arcade. Ink is true black with the highest contrast. For your own, pick **Custom** and write `~/Library/Application Support/OldHand/custom.css`. Copy a theme from [themes.css](Sources/OldHandCore/Web/themes.css) to start from. The board itself is `board.json` in the same folder.
 
 ## Use HTTPS
 
@@ -92,7 +92,7 @@ On macOS 13 and 14, the certificate's key is also kept in your login keychain, a
 
 ## Permissions
 
-Old Hand needs one switch: **Accessibility**, for keyboard shortcuts, typing, screenshots and Focus. Click **Open the Switch...** in its window and turn Old Hand on. Everything else works without it.
+Old Hand needs one switch: **Accessibility**, for keyboard shortcuts, typing and Focus. Click **Open the Switch...** in its window and turn Old Hand on. If it is not in the list, drag it in from the Finder window that opens. Screenshots work either way: without the switch, they open the Mac's own Screenshot bar. Everything else works without it.
 
 If you use Spotify, macOS also asks once whether Old Hand may control it.
 

@@ -60,10 +60,10 @@ public struct Page: Codable, Equatable {
     }
 }
 
-/// What a tablet may change: which page each tile is on, where it sits and how big it is.
+/// What a tablet may change: which page each tile is on, where it sits, how big it is, and how many rows a page has.
 public struct Layout: Decodable {
     public struct Spot: Decodable { let id: String; let x: Int, y: Int, w: Int, h: Int }
-    public struct Sheet: Decodable { let id: String; let tiles: [Spot] }
+    public struct Sheet: Decodable { let id: String; let rows: Int?; let tiles: [Spot] }
     public let revision: Int
     public let pages: [Sheet]
 }
@@ -74,7 +74,7 @@ public struct BoardError: Error, CustomStringConvertible {
 }
 
 public struct Board: Codable, Equatable {
-    public static let themes = ["bench", "chalk", "linen", "tide", "custom"]
+    public static let themes = ["bench", "chalk", "linen", "tide", "ink", "walnut", "adder", "phosphor", "blueprint", "gazette", "sherbet", "arcade", "custom"]
 
     public var theme: String
     public var pages: [Page]
@@ -111,6 +111,7 @@ public struct Board: Codable, Equatable {
         }
         var copy = self
         for (p, sheet) in layout.pages.enumerated() {
+            if let rows = sheet.rows { copy.pages[p].rows = rows }
             copy.pages[p].tiles = sheet.tiles.compactMap { spot in
                 guard var tile = tile(spot.id) else { return nil }
                 tile.x = spot.x; tile.y = spot.y; tile.w = spot.w; tile.h = spot.h

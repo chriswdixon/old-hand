@@ -35,6 +35,21 @@ var ARRANGE = (function () {
     tile.x = to.x; tile.y = to.y; tile.w = to.w; tile.h = to.h;
     return true;
   }
+  /* Resizes a tile where it stands. On a full page there is no gap to push the others into, so the page gets another row. */
+  function resize(page, tile, w, h) {
+    var rows = page.rows;
+    do {
+      if (place(page, tile, tile.x, tile.y, Math.min(page.cols - tile.x, w), Math.min(page.rows - tile.y, h))) { return true; }
+      page.rows++;
+    } while (page.rows <= 12);
+    page.rows = rows;
+    return false;
+  }
+  /* Takes back empty rows at the bottom, down to what the page had before. */
+  function trim(page, least) {
+    function used(row) { return page.tiles.some(function (t) { return t.y + t.h > row; }); }
+    while (page.rows > least && !used(page.rows - 1)) { page.rows--; }
+  }
   /* Moves a tile to the first gap on another page. */
   function send(from, to, tile) {
     var spot = nearest(to, { x: 0, y: 0, w: tile.w, h: tile.h }, to.tiles);
@@ -43,5 +58,5 @@ var ARRANGE = (function () {
     tile.x = spot.x; tile.y = spot.y;
     return true;
   }
-  return { place: place, send: send };
+  return { place: place, resize: resize, trim: trim, send: send };
 }());

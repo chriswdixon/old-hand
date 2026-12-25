@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var allowButton = NSButton(title: "Open the Switch...", target: self, action: #selector(askPermission))
     private let permissionLog = Logger(subsystem: "com.chriswdixon.oldhand", category: "permissions")
     private var lastAllowed: Bool?
-    private let missingLabel = NSTextField(labelWithString: "One switch to turn on: Old Hand, under Accessibility.\nShortcuts, typing, screenshots and Focus need it.")
+    private let missingLabel = NSTextField(labelWithString: "Shortcuts, typing and Focus need one switch: Old Hand, under Accessibility.\nIf it is not in the list, drag it in from the Finder window that opens.")
 
     init(options: Options, server: Server, router: Router, https: HTTPS) {
         self.https = https; self.options = options; self.server = server; self.router = router
