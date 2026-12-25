@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusLabel = NSTextField(labelWithString: "Starting")
     private var pairingWindow: NSWindow?
     private var homeWindow: NSWindow?
+    private lazy var allowButton = NSButton(title: "Allow Keyboard Control...", target: self, action: #selector(askAccessibility))
 
     init(options: Options, server: Server, router: Router, https: HTTPS) {
         self.https = https; self.options = options; self.server = server; self.router = router
@@ -75,10 +76,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let buttons = NSStackView(views: [pairButton, NSButton(title: "Edit Board", target: self, action: #selector(edit)), more])
             let note = NSTextField(labelWithString: "You can close this window. Old Hand keeps running, under the hand in the menu bar.")
             note.textColor = .secondaryLabelColor
-            homeWindow = panel("Old Hand", [title, statusLabel, buttons, note])
+            homeWindow = panel("Old Hand", [title, statusLabel, buttons, allowButton, note])
         }
+        refreshAllow()
         NSApp.activate(ignoringOtherApps: true)
         homeWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) { refreshAllow() }
+
+    /// Media keys, shortcuts and typing do nothing without this, so say so until it is allowed.
+    private func refreshAllow() {
+        guard let window = homeWindow, let stack = window.contentView else { return }
+        allowButton.isHidden = AXIsProcessTrusted()
+        window.setContentSize(stack.fittingSize)
     }
 
     @objc private func showMore(_ sender: NSButton) {
@@ -214,7 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func askAccessibility() {
-        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+        MacMachine.askAccessibility()
     }
 
     @objc private func toggleLogin() {

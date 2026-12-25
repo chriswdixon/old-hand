@@ -74,11 +74,11 @@ On macOS 13 and 14, the certificate's key is also kept in your login keychain, a
 
 macOS asks for these only when a button or widget needs them.
 
-- **Accessibility**: media keys, keyboard shortcuts, typing and locking.
+- **Accessibility**: media keys, keyboard shortcuts and typing. Locking does not need it.
 - **Automation**: now playing, moving through a track, and dark mode.
 - **Screen Recording**: the snip button.
 
-An unsigned local build gets a new identity each time you rebuild, so macOS forgets its permissions. If you have a signing certificate, build with `SIGN_ID="Your Identity" scripts/build-app.sh` to avoid that.
+An unsigned local build gets a new identity each time you rebuild, so macOS forgets its permissions. If Old Hand is already switched on in the list but still asks, remove it with the minus button and allow it again. If you have a signing certificate, build with `SIGN_ID="Your Identity" scripts/build-app.sh` to avoid that.
 
 ## Which devices work
 

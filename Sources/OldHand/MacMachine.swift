@@ -43,7 +43,7 @@ final class MacMachine: Machine {
         case .darkMode:
             try run("/usr/bin/osascript", ["-e", "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode"])
         case .keepAwake: try toggleAwake()
-        case .lock: try press(KeyCombo("ctrl+cmd+q"))
+        case .lock: if !Self.lockScreen() { try press(KeyCombo("ctrl+cmd+q")) }
         case .displayOff: try run("/usr/bin/pmset", ["displaysleepnow"])
         case .screenshot: try run("/usr/sbin/screencapture", ["-i", "-c"])
         case .page: break
@@ -106,9 +106,24 @@ final class MacMachine: Machine {
 
     // MARK: Keyboard
 
+    /// The call behind the Apple menu's Lock Screen. It is private, so it may vanish, but it needs no permission.
+    private static func lockScreen() -> Bool {
+        typealias Lock = @convention(c) () -> Int32
+        guard let library = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY),
+              let symbol = dlsym(library, "SACLockScreenImmediate") else { return false }
+        return unsafeBitCast(symbol, to: Lock.self)() == 0
+    }
+
+    /// macOS shows its own prompt with a button to the right settings page. Once per launch is enough.
+    static func askAccessibility() {
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+    }
+    private var asked = false
+
     private func requireAccessibility() throws {
         guard AXIsProcessTrusted() else {
-            throw BoardError("Allow Old Hand in System Settings > Privacy & Security > Accessibility.")
+            if !asked { asked = true; DispatchQueue.main.async { Self.askAccessibility() } }
+            throw BoardError("On the Mac, allow Old Hand in System Settings > Privacy & Security > Accessibility.")
         }
     }
 
