@@ -161,7 +161,7 @@
   var build = {
     button: function (tile, el) {
       var icon = make('span', 'icon', el), name = make('span', 'name', el, tile.label || ''), shown = null;
-      function show(which) { if (which !== shown) { shown = which; if (which === 'app') { drawAppIcon(icon, tile); } else { drawIcon(icon, which); } } }
+      function show(which) { if (which !== shown) { shown = which; if (which === 'app') { drawAppIcon(icon, tile); } else { drawIcon(icon, which); } toggle(icon, 'words', which !== 'app' && !ICONS[which]); } }
       show(tile.icon);
       onTap(el, function () {
         if (tile.action === 'page') { goTo(tile.value); } else { act('POST', '/api/press', { tile: tile.id }); }
@@ -329,7 +329,7 @@
       slot.style.left = tile.x / current.cols * 100 + '%'; slot.style.top = tile.y / current.rows * 100 + '%';
       slot.style.width = tile.w / current.cols * 100 + '%'; slot.style.height = tile.h / current.rows * 100 + '%';
       var presses = tile.kind === 'button' || tile.kind === 'timer' || tile.kind === 'pomodoro';
-      var el = make(presses ? 'button' : 'div', 'tile ' + tile.kind + (tile.w > 1 && tile.h > 1 ? ' big' : ''), slot);
+      var el = make(presses ? 'button' : 'div', 'tile ' + tile.kind + (tile.w > 1 && tile.h > 1 ? ' big' : '') + (presses && tile.icon && tile.iconSize === 'full' ? ' full' : ''), slot);
       if (presses) { el.type = 'button'; }
       updaters.push(build[tile.kind](tile, el));
     });

@@ -31,3 +31,4 @@ label { display: block; } aside form > label, .pair { margin-bottom: 14px; }
 #icons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 0 0 14px; } #icons button { padding: 5px; line-height: 0; }
 #devices { list-style: none; padding: 0; margin: 0; } #devices li { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-top: 1px solid #cfc4aa; }
 @media (max-width: 860px) { #app { grid-template-columns: 1fr; } #page-form, header { flex-wrap: wrap; } }
+#grid .full { padding: 4px; } #grid .full .icon { flex: 1; min-height: 0; height: auto; display: flex; align-items: center; justify-content: center; font-size: 34px; } #grid .full svg, #grid .full img { width: 100%; height: 100%; object-fit: contain; } #grid .full .icon + span { display: none; }

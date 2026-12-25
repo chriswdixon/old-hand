@@ -283,6 +283,13 @@ struct Rig {
             if fine { try weather.validate() } else { #expect(throws: BoardError.self, "\(value)") { try weather.validate() } }
         }
         try board(.sleep, nil).validate()
+        var logo = board(.openURL, "https://example.com")
+        logo.pages[0].tiles[0].app = "Safari"; logo.pages[0].tiles[0].iconSize = "full"
+        try logo.validate()
+        #expect(logo.pages[0].tiles[0].iconApp == "Safari")
+        #expect(logo.redacted().pages[0].tiles[0].iconSize == "full" && logo.redacted().pages[0].tiles[0].app == nil)
+        logo.pages[0].tiles[0].iconSize = "huge"
+        #expect(throws: BoardError.self) { try logo.validate() }
     }
 
     @Test func theEditorOffersEveryActionAndItsPresetsParse() throws {

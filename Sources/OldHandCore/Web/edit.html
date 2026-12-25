@@ -32,11 +32,12 @@
       <label>Shows <select name="kind"></select></label>
       <label data-for="action">Does <select name="action"></select></label>
       <label data-for="value"><span></span><input name="value" maxlength="2000"><select name="target"></select></label>
-      <label data-for="app">In this app (blank for whichever is in front) <input name="app" maxlength="200" placeholder="Slack"></label>
+      <label data-for="app"><span></span><input name="app" maxlength="200" placeholder="Slack"></label>
       <label data-for="label">Label <input name="label" maxlength="60"></label>
       <label data-for="icon">Icon <input name="icon" maxlength="16" placeholder="a name, an emoji or a few letters"></label>
       <p data-for="icon" class="note">Type <b>app</b> to use the app's own icon.</p>
       <div data-for="icon" id="icons"></div>
+      <label data-for="icon">Icon size <select name="iconSize"><option value="">Small, with the label</option><option value="full">Whole button, no label</option></select></label>
       <div class="pair"><label>Width <input name="w" type="number" min="1" max="12"></label><label>Height <input name="h" type="number" min="1" max="12"></label></div>
       <button type="button" id="remove-tile">Delete tile</button>
     </form>

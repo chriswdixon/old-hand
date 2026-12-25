@@ -31,16 +31,18 @@ public struct Tile: Codable, Equatable {
     public var action: ActionKind?
     /// Meaning depends on the tile: an app name, a URL, a key combo, minutes, a time zone, "lat,lon".
     public var value: String?
-    /// For keyboard shortcuts: the app to bring forward first, by name or bundle identifier.
+    /// By name or bundle identifier. For keyboard shortcuts, the app to bring forward first. For links, the app whose icon to borrow.
     public var app: String?
+    /// "full" lets the icon take the whole button. Nil is a small icon with the label under it.
+    public var iconSize: String?
 
     /// The app whose icon this tile can show.
-    public var iconApp: String? { action == .openApp || action == .quitApp ? value : action == .keys ? app : nil }
+    public var iconApp: String? { action == .openApp || action == .quitApp ? value : action == .keys || action == .openURL ? app : nil }
 
     public init(_ id: String, _ x: Int, _ y: Int, _ w: Int, _ h: Int, _ kind: TileKind = .button,
-                label: String? = nil, icon: String? = nil, action: ActionKind? = nil, value: String? = nil, app: String? = nil) {
+                label: String? = nil, icon: String? = nil, action: ActionKind? = nil, value: String? = nil, app: String? = nil, iconSize: String? = nil) {
         self.id = id; self.x = x; self.y = y; self.w = w; self.h = h
-        self.kind = kind; self.label = label; self.icon = icon; self.action = action; self.value = value; self.app = app
+        self.kind = kind; self.label = label; self.icon = icon; self.action = action; self.value = value; self.app = app; self.iconSize = iconSize
     }
 }
 
@@ -121,6 +123,7 @@ public struct Board: Codable, Equatable {
                 guard (tile.label ?? "").count <= 60, (tile.icon ?? "").count <= 16, (tile.value ?? "").count <= 2000, (tile.app ?? "").count <= 200 else {
                     throw BoardError("\"\(name)\" has a label, icon, value or app that is too long.")
                 }
+                guard [nil, "full"].contains(tile.iconSize) else { throw BoardError("\"\(name)\" has an icon size Old Hand does not know.") }
                 try validate(tile, name: name, pageIDs: pageIDs)
             }
         }

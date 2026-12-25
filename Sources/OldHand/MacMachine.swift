@@ -32,8 +32,10 @@ final class MacMachine: Machine {
         case .volumeUp, .volumeDown:
             guard let level = Audio.volume(.output) else { throw BoardError("This audio device does not let the Mac change its level.") }
             try Audio.setVolume(level + (action == .volumeUp ? 0.0625 : -0.0625), .output)
+            showVolume()
         case .muteToggle:
             guard Audio.setMuted(!Audio.muted(.output), .output) else { throw BoardError("This speaker has no mute switch.") }
+            showVolume()
         case .micToggle: try toggleMic()
         case .setVolume: try setVolume(Int(value) ?? 0)
         case .soundOutput: try Audio.switchOutput(to: value)
@@ -74,6 +76,12 @@ final class MacMachine: Machine {
     func setVolume(_ percent: Int) throws {
         try Audio.setVolume(Float(percent) / 100, .output)
         if percent > 0 && Audio.muted(.output) { _ = Audio.setMuted(false, .output) }
+        VolumeDisplay.show(percent, muted: false)
+    }
+
+    private func showVolume() {
+        guard let level = Audio.volume(.output) else { return }
+        VolumeDisplay.show(Int((level * 100).rounded()), muted: Audio.muted(.output))
     }
 
     private var micMuted: Bool {

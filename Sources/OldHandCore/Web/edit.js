@@ -45,7 +45,7 @@ const SUGGESTED = { playPause: 'play', next: 'next', previous: 'previous', volum
 
 let board, devices = [], pageIndex = 0, picked = null, dirty = false;
 const appIcons = {};
-const iconApp = (t) => (['openApp', 'quitApp'].includes(t.action) ? t.value : t.action === 'keys' ? t.app : '') || '';
+const iconApp = (t) => (['openApp', 'quitApp'].includes(t.action) ? t.value : ['keys', 'openURL'].includes(t.action) ? t.app : '') || '';
 function showIcon(element, t) {
   if (t.icon !== 'app') { drawIcon(element, t.icon); return; }
   const image = appIcons[iconApp(t)];
@@ -97,7 +97,7 @@ function draw() {
   for (const t of p.tiles) {
     const icon = el('span', { className: 'icon' });
     if (t.kind === 'button') showIcon(icon, t);
-    const button = el('button', { type: 'button', draggable: true, className: `tile ${t.kind === 'button' ? '' : 'widget'} ${t.id === picked ? 'picked' : ''}`, onclick() { picked = t.id; draw(); fill(); } }, icon, el('span', { textContent: t.label || KINDS[t.kind] }));
+    const button = el('button', { type: 'button', draggable: true, className: `tile ${t.kind === 'button' ? '' : 'widget'} ${t.id === picked ? 'picked' : ''} ${t.kind === 'button' && t.icon && t.iconSize === 'full' ? 'full' : ''}`, onclick() { picked = t.id; draw(); fill(); } }, icon, el('span', { textContent: t.label || KINDS[t.kind] }));
     button.style.gridArea = `${t.y + 1} / ${t.x + 1} / span ${t.h} / span ${t.w}`;
     button.ondragstart = (e) => {
       const box = button.getBoundingClientRect();
@@ -135,7 +135,9 @@ function fill() {
   const button = t.kind === 'button', spec = VALUES[button ? t.action : t.kind], toPage = button && t.action === 'page';
   form.querySelectorAll('[data-for=action],[data-for=icon]').forEach((e) => { e.hidden = !button; });
   form.querySelector('[data-for=label]').hidden = ['nowPlaying', 'stats'].includes(t.kind);
-  form.querySelector('[data-for=app]').hidden = !(button && t.action === 'keys'); f.app.value = t.app || '';
+  f.iconSize.value = t.iconSize || '';
+  const app = form.querySelector('[data-for=app]'); app.hidden = !(button && ['keys', 'openURL'].includes(t.action)); f.app.value = t.app || '';
+  app.querySelector('span').textContent = t.action === 'openURL' ? 'Use the logo of this app (blank for none)' : 'In this app (blank for whichever is in front)';
   const value = form.querySelector('[data-for=value]'); value.hidden = !spec;
   if (spec) {
     value.querySelector('span').textContent = spec[0]; f.value.placeholder = spec[1]; f.value.value = t.value || '';
@@ -163,8 +165,10 @@ $('#tile-form').oninput = (e) => {
     if (!fits(t, t.x, t.y, w, h)) { say('No room to grow there'); fill(); return; }
     t[name] = size; changed(); return;
   }
+  // Naming an app for a link is asking for its logo.
+  if (name === 'app' && t.action === 'openURL') { t.icon = value ? 'app' : SUGGESTED.openURL; $('#tile-form').elements.icon.value = t.icon; }
   if (name === 'target') t.value = value; else if (value) t[name] = value; else delete t[name];
-  if (name === 'kind') { delete t.value; delete t.icon; delete t.label; delete t.action; delete t.app; if (value === 'button') { t.action = 'playPause'; t.icon = 'play'; t.label = 'Play'; } fill(); }
+  if (name === 'kind') { delete t.value; delete t.icon; delete t.label; delete t.action; delete t.app; delete t.iconSize; if (value === 'button') { t.action = 'playPause'; t.icon = 'play'; t.label = 'Play'; } fill(); }
   if (name === 'action') { delete t.value; delete t.app; t.icon = SUGGESTED[value]; t.label = ACTIONS[value]; if (value === 'page') t.value = board.pages[0].id; fill(); }
   changed();
 };

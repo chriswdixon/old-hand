@@ -43,11 +43,15 @@ Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and sa
 | Dark mode, keep awake, lock, sleep, screen off, brightness, hide other apps, screenshots | CPU, memory and battery |
 | Go to another page | Weather |
 
+**Volume.** When a tablet changes the volume or mutes the speakers, a small display in the corner of the Mac shows the new level.
+
 **Weather.** Type a place the way you would say it: `Chicago, IL`, `Paris, France` or a ZIP code. Coordinates like `41.88,-87.63` work too.
 
 Swipe left or right to change page, or tap its name at the bottom.
 
-**App icons.** Type `app` in a tile's Icon box to use the icon of the app it opens or controls. New "Open an app" tiles do this already.
+**App icons.** Type `app` in a tile's Icon box to use the icon of the app it opens or controls. New "Open an app" tiles do this already. A link can borrow an app's logo too: name the app under "Use the logo of this app".
+
+**Big logos.** Set a button's Icon size to **Whole button** to fill it with its icon and drop the label.
 
 **Ready-made buttons.** Lower in the "Does" menu are buttons for editing (copy, paste, undo), browser tabs, windows, Mission Control and the screen saver. Pick one and it fills in the shortcut, the icon and the label.
 
