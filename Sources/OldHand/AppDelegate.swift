@@ -8,8 +8,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let router: Router
     private let https: HTTPS
     private var item: NSStatusItem!
-    private var status = "Starting"
+    private var status = "Starting" { didSet { statusLabel.stringValue = status } }
+    private let statusLabel = NSTextField(labelWithString: "Starting")
     private var pairingWindow: NSWindow?
+    private var homeWindow: NSWindow?
 
     init(options: Options, server: Server, router: Router, https: HTTPS) {
         self.https = https; self.options = options; self.server = server; self.router = router
@@ -47,7 +49,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             status = "Not running"
             tell("Old Hand cannot start", "\(error)")
         }
+        // Login is the one time nobody asked to see it.
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let atLogin = event?.eventID == AEEventID(kAEOpenApplication)
+            && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+        if !atLogin { showHome() }
         if https.isEnabled { startHTTPS() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showHome()
+        return false
+    }
+
+    /// Opening the app always shows this, because a full menu bar or a notch can hide the icon.
+    private func showHome() {
+        if homeWindow == nil {
+            let title = NSTextField(labelWithString: "Old Hand")
+            title.font = .systemFont(ofSize: 26, weight: .bold)
+            statusLabel.stringValue = status
+            statusLabel.isSelectable = true
+            let pairButton = NSButton(title: "Pair a Device", target: self, action: #selector(pair))
+            pairButton.keyEquivalent = "\r"
+            let more = NSButton(title: "More...", target: self, action: #selector(showMore(_:)))
+            let buttons = NSStackView(views: [pairButton, NSButton(title: "Edit Board", target: self, action: #selector(edit)), more])
+            let note = NSTextField(labelWithString: "You can close this window. Old Hand keeps running, under the hand in the menu bar.")
+            note.textColor = .secondaryLabelColor
+            homeWindow = panel("Old Hand", [title, statusLabel, buttons, note])
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        homeWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func showMore(_ sender: NSButton) {
+        item.menu?.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
+    }
+
+    private func panel(_ title: String, _ views: [NSView]) -> NSWindow {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 24, left: 36, bottom: 28, right: 36)
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = title
+        window.isReleasedWhenClosed = false
+        window.contentView = stack
+        window.setContentSize(stack.fittingSize)
+        window.center()
+        return window
     }
 
     private var plainAddress: String { "http://\(options.host):\(options.port)" }
@@ -154,16 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             half.alignment = .center
             views.append(half)
         }
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 24, left: 36, bottom: 28, right: 36)
-        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Pair a Device"
-        window.isReleasedWhenClosed = false
-        window.contentView = stack
-        window.setContentSize(stack.fittingSize)
-        window.center()
+        let window = panel("Pair a Device", views)
         pairingWindow = window
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)

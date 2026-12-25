@@ -17,13 +17,13 @@ scripts/build-app.sh
 open dist
 ```
 
-Drag **Old Hand** to Applications and open it. A hand appears in the menu bar.
+Drag **Old Hand** to Applications and open it. A small window appears, and a hand in the menu bar. If the menu bar is too full to show the hand, open the app again: the window has everything the menu has, under **More**.
 
 There is no prebuilt download yet, because the app is not notarized by Apple.
 
 ## Pair a tablet
 
-1. Click the hand and choose **Pair a Device**.
+1. Choose **Pair a Device**, in the window or from the hand.
 2. On the tablet, open the address it shows, such as `http://your-mac.local:7420`.
 3. Type the six digits.
 
