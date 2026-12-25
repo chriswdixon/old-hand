@@ -233,7 +233,7 @@
           show(wanted === null ? heard() : Math.min(wanted, n.duration));
         }
         setText(track, n ? n.title : 'Nothing playing');
-        setText(sub, n ? n.artist + (n.playing ? '' : ' (paused)') : 'Start something in Music or Spotify');
+        setText(sub, n ? n.artist + (n.playing ? '' : ' (paused)') : 'Start something in Spotify');
       };
     },
     volume: function (tile, el) {

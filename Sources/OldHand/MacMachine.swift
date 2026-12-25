@@ -15,8 +15,7 @@ final class MacMachine: Machine {
     private var weatherFetched: [String: Date] = [:]
     private var places: [String: Place] = [:]
     private let stats = Stats()
-    /// The app behind cached.now. Guarded by the lock.
-    private var player: String?
+    private static let spotifyID = "com.spotify.client"
     private var awake: IOPMAssertionID?
     /// Input level to go back to, for microphones that have a level but no mute switch.
     private var micLevel: Float = 0.75
@@ -26,9 +25,9 @@ final class MacMachine: Machine {
     func perform(_ action: ActionKind, value: String?, app: String?) throws {
         let value = value ?? ""
         switch action {
-        case .playPause: try mediaKey(16)
-        case .next: try mediaKey(17)
-        case .previous: try mediaKey(18)
+        case .playPause: try spotify("playpause")
+        case .next: try spotify("next track")
+        case .previous: try spotify("previous track")
         case .volumeUp, .volumeDown:
             guard let level = Audio.volume(.output) else { throw BoardError("This audio device does not let the Mac change its level.") }
             try Audio.setVolume(level + (action == .volumeUp ? 0.0625 : -0.0625), .output)
@@ -165,6 +164,17 @@ final class MacMachine: Machine {
         }
     }
 
+    /// Straight to Spotify, not the media keys: macOS answers those by opening Apple Music when nothing is playing.
+    private func spotify(_ command: String) throws {
+        guard Apps.url(for: Self.spotifyID) != nil else { throw BoardError("Spotify is not on this Mac.") }
+        if NSRunningApplication.runningApplications(withBundleIdentifier: Self.spotifyID).isEmpty {
+            guard command == "playpause" else { throw BoardError("Spotify is not open.") }
+            try run("/usr/bin/osascript", ["-e", "tell application \"Spotify\" to play"])
+            return
+        }
+        try run("/usr/bin/osascript", ["-e", "tell application \"Spotify\" to \(command)"])
+    }
+
     private func mediaKey(_ key: Int) throws {
         try requireAccessibility()
         for state in [0xA, 0xB] {
@@ -254,10 +264,8 @@ final class MacMachine: Machine {
         if kinds.contains(.stats) {
             next.cpu = stats.cpu(); next.memory = stats.memory(); next.battery = stats.battery()
         }
-        let playing = kinds.contains(.nowPlaying) ? nowPlaying() : nil
-        next.now = playing?.track
+        next.now = kinds.contains(.nowPlaying) ? nowPlaying() : nil
         lock.lock()
-        player = playing?.player
         next.weather = cached.weather
         next.weatherProblems = cached.weatherProblems
         cached = next
@@ -266,45 +274,37 @@ final class MacMachine: Machine {
         if kinds.contains(.weather) { refreshWeather(board) }
     }
 
-    /// Asks Spotify or Music, and only one that is already open, so nothing gets launched.
-    private func nowPlaying() -> (player: String, track: NowPlaying)? {
-        var paused: (String, NowPlaying)?
-        for (id, name) in [("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")] {
-            guard !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty else { continue }
-            // Whole numbers only: AppleScript writes decimals with the local separator. Radio has no length, hence the try.
-            let script = """
-            tell application "\(name)"
-              if player state is stopped then return ""
-              set spot to -1
-              set total to 0
-              try
-                set spot to (player position) div 1
-                set total to (duration of current track) div 1
-              end try
-              return (player state as text) & linefeed & spot & linefeed & total & linefeed & (name of current track) & linefeed & (artist of current track)
-            end tell
-            """
-            guard let output = capture("/usr/bin/osascript", ["-e", script], timeout: 3) else { continue }
-            let lines = output.components(separatedBy: "\n")
-            guard lines.count >= 5 else { continue }
-            var track = NowPlaying(title: lines[3], artist: lines[4], playing: lines[0] == "playing")
-            // Spotify gives the length in milliseconds, Music in seconds.
-            if let spot = Int(lines[1]), let total = Int(lines[2]).map({ name == "Spotify" ? $0 / 1000 : $0 }), spot >= 0, total > 0 {
-                track.position = min(spot, total); track.duration = total; track.at = Date().timeIntervalSince1970 * 1000
-            }
-            if track.playing { return (name, track) }
-            paused = paused ?? (name, track)
+    /// Only asks if Spotify is already open, so nothing gets launched.
+    private func nowPlaying() -> NowPlaying? {
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: Self.spotifyID).isEmpty else { return nil }
+        // Whole numbers only: AppleScript writes decimals with the local separator. Hence the try, for anything without a length.
+        let script = """
+        tell application "Spotify"
+          if player state is stopped then return ""
+          set spot to -1
+          set total to 0
+          try
+            set spot to (player position) div 1
+            set total to (duration of current track) div 1000
+          end try
+          return (player state as text) & linefeed & spot & linefeed & total & linefeed & (name of current track) & linefeed & (artist of current track)
+        end tell
+        """
+        guard let lines = capture("/usr/bin/osascript", ["-e", script], timeout: 3)?.components(separatedBy: "\n"), lines.count >= 5 else { return nil }
+        var track = NowPlaying(title: lines[3], artist: lines[4], playing: lines[0] == "playing")
+        if let spot = Int(lines[1]), let total = Int(lines[2]), spot >= 0, total > 0 {
+            track.position = min(spot, total); track.duration = total; track.at = Date().timeIntervalSince1970 * 1000
         }
-        return paused
+        return track
     }
 
     /// Runs on the sampling queue, so a reading taken before the jump cannot land after it.
     func seek(to seconds: Int) throws {
-        lock.lock(); let player = player, duration = cached.now?.duration; lock.unlock()
-        guard let player, let duration else { throw BoardError("There is no track to move through.") }
+        lock.lock(); let duration = cached.now?.duration; lock.unlock()
+        guard let duration else { throw BoardError("There is no track to move through.") }
         let spot = min(seconds, duration)
         sampling.async {
-            guard self.capture("/usr/bin/osascript", ["-e", "tell application \"\(player)\" to if it is running then set player position to \(spot)"], timeout: 3) != nil else { return }
+            guard self.capture("/usr/bin/osascript", ["-e", "tell application \"Spotify\" to if it is running then set player position to \(spot)"], timeout: 3) != nil else { return }
             self.lock.lock()
             self.cached.now?.position = spot
             self.cached.now?.at = Date().timeIntervalSince1970 * 1000

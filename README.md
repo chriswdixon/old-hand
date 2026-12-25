@@ -38,7 +38,7 @@ Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and sa
 | Buttons | Widgets |
 | --- | --- |
 | Play, next, previous | Clock, for any time zone |
-| Volume, mute speakers, mute microphone, switch sound output | Now playing, with a track bar you can drag (Music and Spotify) |
+| Volume, mute speakers, mute microphone, switch sound output | Now playing, with a track bar you can drag (Spotify) |
 | Open or quit an app, open a folder or a link | Volume slider |
 | Press a keyboard shortcut, type text | Timer |
 | Run a Shortcut from the Shortcuts app | Focus timer with breaks |
@@ -84,8 +84,8 @@ On macOS 13 and 14, the certificate's key is also kept in your login keychain, a
 
 Click **Allow Everything...** in the Old Hand window to get these over with in one go. Otherwise macOS asks when a button or widget first needs one.
 
-- **Accessibility**: media keys, brightness, keyboard shortcuts and typing. Locking does not need it.
-- **Automation**: now playing, moving through a track, and dark mode.
+- **Accessibility**: brightness, keyboard shortcuts and typing. Locking does not need it.
+- **Automation**: play, skip and now playing in Spotify, and dark mode.
 - **Screen Recording**: the snip and screenshot buttons.
 - **Desktop folder**: Screenshot to desktop saves there.
 

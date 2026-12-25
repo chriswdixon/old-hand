@@ -4,7 +4,7 @@ import CoreGraphics
 /// Everything macOS wants a person to approve, for every button and widget Old Hand has.
 enum Permissions {
     /// Apps that buttons and widgets talk to. System Events is how dark mode is switched.
-    private static let automated = [("com.apple.systemevents", "Dark mode"), ("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")]
+    private static let automated = [("com.apple.systemevents", "Dark mode"), ("com.spotify.client", "Spotify")]
     private static let queue = DispatchQueue(label: "oldhand.permissions")
 
     /// Main thread only. The apps found to be off by the last check.
