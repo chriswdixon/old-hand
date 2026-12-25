@@ -266,3 +266,27 @@ struct Rig {
         #expect(rig.router.handle(secure, loopback: false, secure: false).status == 403)
     }
 }
+
+@Suite struct ActionTests {
+    private func board(_ action: ActionKind, _ value: String?) -> Board {
+        Board(theme: "bench", pages: [Page(id: "p", name: "P", cols: 1, rows: 1, tiles: [Tile("t", 0, 0, 1, 1, action: action, value: value)])])
+    }
+
+    @Test func valuesAreChecked() throws {
+        for (action, good, bad) in [(ActionKind.setVolume, "30", ["", "101", "-1", "loud"]), (.openFolder, "~/Downloads", ["", "Downloads", "file:///etc"]), (.quitApp, "Notes", [""])] {
+            try board(action, good).validate()
+            for value in bad { #expect(throws: BoardError.self, "\(action) \(value)") { try board(action, value).validate() } }
+        }
+        try board(.soundOutput, nil).validate()
+        try board(.sleep, nil).validate()
+    }
+
+    @Test func theEditorOffersEveryActionAndItsPresetsParse() throws {
+        let web = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/OldHandCore/Web").standardized
+        let script = try String(contentsOf: web.appendingPathComponent("edit.js"), encoding: .utf8)
+        for action in ActionKind.allCases { #expect(script.contains("\(action.rawValue): '"), "\(action)") }
+        let combos = script.matches(of: #/'((?:(?:cmd|ctrl|opt|shift)\+)+[^' ]+)'/#).map { String($0.1) }
+        #expect(combos.count > 30)
+        for combo in combos { _ = try KeyCombo(combo) }
+    }
+}

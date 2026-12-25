@@ -36,16 +36,18 @@ Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and sa
 | Buttons | Widgets |
 | --- | --- |
 | Play, next, previous | Clock, for any time zone |
-| Volume, mute speakers, mute microphone | Now playing, with a track bar you can drag (Music and Spotify) |
-| Open an app or a link | Volume slider |
+| Volume, mute speakers, mute microphone, switch sound output | Now playing, with a track bar you can drag (Music and Spotify) |
+| Open or quit an app, open a folder or a link | Volume slider |
 | Press a keyboard shortcut, type text | Timer |
 | Run a Shortcut from the Shortcuts app | Focus timer with breaks |
-| Dark mode, keep awake, lock, screen off, snip | CPU, memory and battery |
+| Dark mode, keep awake, lock, sleep, screen off, brightness, hide other apps, screenshots | CPU, memory and battery |
 | Go to another page | Weather |
 
 Swipe left or right to change page, or tap its name at the bottom.
 
 **App icons.** Type `app` in a tile's Icon box to use the icon of the app it opens or controls. New "Open an app" tiles do this already.
+
+**Ready-made buttons.** Lower in the "Does" menu are buttons for editing (copy, paste, undo), browser tabs, windows, Mission Control and the screen saver. Pick one and it fills in the shortcut, the icon and the label.
 
 **Meetings.** The "Does" menu has ready-made buttons for Zoom, Teams, Google Meet and Slack huddles. They press each app's default Mac shortcut, so if you changed yours, change the tile too.
 
@@ -74,9 +76,9 @@ On macOS 13 and 14, the certificate's key is also kept in your login keychain, a
 
 macOS asks for these only when a button or widget needs them.
 
-- **Accessibility**: media keys, keyboard shortcuts and typing. Locking does not need it.
+- **Accessibility**: media keys, brightness, keyboard shortcuts and typing. Locking does not need it.
 - **Automation**: now playing, moving through a track, and dark mode.
-- **Screen Recording**: the snip button.
+- **Screen Recording**: the snip and screenshot buttons.
 
 An unsigned local build gets a new identity each time you rebuild, so macOS forgets its permissions. If Old Hand is already switched on in the list but still asks, remove it with the minus button and allow it again. If you have a signing certificate, build with `SIGN_ID="Your Identity" scripts/build-app.sh` to avoid that.
 

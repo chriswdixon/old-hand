@@ -6,13 +6,28 @@ sessionStorage.setItem('oldhand.admin', admin);
 history.replaceState(null, '', location.pathname);
 
 const KINDS = { button: 'A button', clock: 'Clock', volume: 'Volume slider', nowPlaying: 'Now playing', timer: 'Timer', pomodoro: 'Focus timer with breaks', stats: 'Mac stats', weather: 'Weather' };
-const ACTIONS = {
-  playPause: 'Play or pause', next: 'Next track', previous: 'Previous track', volumeUp: 'Volume up', volumeDown: 'Volume down',
-  muteToggle: 'Mute speakers', micToggle: 'Mute microphone', openApp: 'Open an app', openURL: 'Open a link', keys: 'Press a shortcut',
-  typeText: 'Type some text', shortcut: 'Run a Shortcut', darkMode: 'Switch dark mode', keepAwake: 'Keep the Mac awake', lock: 'Lock the Mac',
-  displayOff: 'Turn the screen off', screenshot: 'Snip to clipboard', page: 'Go to a page',
+const ACTION_GROUPS = {
+  Sound: { playPause: 'Play or pause', next: 'Next track', previous: 'Previous track', volumeUp: 'Volume up', volumeDown: 'Volume down', setVolume: 'Set volume to',
+    muteToggle: 'Mute speakers', micToggle: 'Mute microphone', soundOutput: 'Switch sound output' },
+  'Open and close': { openApp: 'Open an app', quitApp: 'Quit an app', openFolder: 'Open a folder', openURL: 'Open a link', shortcut: 'Run a Shortcut', page: 'Go to a page' },
+  Keyboard: { keys: 'Press a shortcut', typeText: 'Type some text' },
+  'This Mac': { darkMode: 'Switch dark mode', keepAwake: 'Keep the Mac awake', lock: 'Lock the Mac', sleep: 'Put the Mac to sleep', displayOff: 'Turn the screen off',
+    brightnessUp: 'Screen brighter', brightnessDown: 'Screen dimmer', hideOthers: 'Hide other apps', screenshot: 'Snip to clipboard', screenshotFile: 'Screenshot to desktop' },
+};
+const ACTIONS = Object.assign({}, ...Object.values(ACTION_GROUPS));
+// Ready-made buttons: name, icon, value. They fill in one of the actions above, so all of it stays editable.
+const PRESETS = {
+  'Mac extras': { action: 'openApp', items: [['Mission Control', 'grid', 'Mission Control'], ['Screen saver', 'star', 'ScreenSaverEngine'], ['Screenshot tools', 'camera', 'Screenshot']] },
+  Editing: { action: 'keys', items: [['Copy', 'copy', 'cmd+c'], ['Paste', 'paste', 'cmd+v'], ['Cut', 'cut', 'cmd+x'], ['Undo', 'undo', 'cmd+z'], ['Redo', 'redo', 'cmd+shift+z'],
+    ['Select all', 'text', 'cmd+a'], ['Save', 'save', 'cmd+s'], ['Find', 'search', 'cmd+f'], ['Print', 'print', 'cmd+p'], ['Emoji picker', 'smile', 'ctrl+cmd+space']] },
+  'Browser tabs': { action: 'keys', items: [['New tab', 'plus', 'cmd+t'], ['Close tab', 'close', 'cmd+w'], ['Reopen tab', 'undo', 'cmd+shift+t'], ['Reload', 'reload', 'cmd+r'],
+    ['Go back', 'left', 'cmd+['], ['Go forward', 'right', 'cmd+]'], ['Zoom in', 'plus', 'cmd+='], ['Zoom out', 'minus', 'cmd+-']] },
+  Windows: { action: 'keys', items: [['Spotlight', 'search', 'cmd+space'], ['New window', 'window', 'cmd+n'], ['Full screen', 'expand', 'ctrl+cmd+f'], ['Minimize', 'minus', 'cmd+m'],
+    ['Hide this app', 'hide', 'cmd+h'], ['Force quit menu', 'close', 'cmd+opt+esc']] },
 };
 const VALUES = {
+  setVolume: ['Volume, 0 to 100', '30'], soundOutput: ['Output name (blank for the next one)', 'MacBook Pro Speakers'],
+  quitApp: ['App name', 'Safari'], openFolder: ['Folder', '~/Downloads'],
   openApp: ['App name', 'Safari'], openURL: ['Link', 'https://example.com'], keys: ['Shortcut', 'cmd+shift+4'], typeText: ['Text to type', ''],
   shortcut: ['Shortcut name', 'As named in the Shortcuts app'], page: ['Page', ''], clock: ['Time zone (blank for this Mac)', 'Europe/Paris'],
   timer: ['Minutes', '5'], pomodoro: ['Minutes of focus', '25'], weather: ['Latitude, longitude', '41.88,-87.63'],
@@ -25,11 +40,12 @@ const MEETINGS = {
   'Slack huddle': { app: 'com.tinyspeck.slackmacgap', keys: { mic: 'cmd+shift+space', leave: 'cmd+shift+h' } },
 };
 const MEETING_WORDS = { mic: 'mic', video: 'camera', share: 'share', hand: 'hand', leave: 'leave' };
-const SUGGESTED = { playPause: 'play', next: 'next', previous: 'previous', volumeUp: 'speaker', volumeDown: 'speaker', muteToggle: 'speaker', micToggle: 'mic', openApp: 'app', openURL: 'link', keys: 'key', typeText: 'text', shortcut: 'bolt', darkMode: 'moon', keepAwake: 'cup', lock: 'lock', displayOff: 'screen', screenshot: 'camera', page: 'folder' };
+const SUGGESTED = { playPause: 'play', next: 'next', previous: 'previous', volumeUp: 'speaker', volumeDown: 'speaker', muteToggle: 'speaker', micToggle: 'mic', openApp: 'app', openURL: 'link', keys: 'key', typeText: 'text', shortcut: 'bolt', darkMode: 'moon', keepAwake: 'cup', lock: 'lock', displayOff: 'screen', screenshot: 'camera', page: 'folder',
+  setVolume: 'speaker', soundOutput: 'headphones', quitApp: 'app', openFolder: 'folder', hideOthers: 'hide', screenshotFile: 'camera', sleep: 'moon', brightnessUp: 'sun', brightnessDown: 'dim' };
 
 let board, devices = [], pageIndex = 0, picked = null, dirty = false;
 const appIcons = {};
-const iconApp = (t) => (t.action === 'openApp' ? t.value : t.action === 'keys' ? t.app : '') || '';
+const iconApp = (t) => (['openApp', 'quitApp'].includes(t.action) ? t.value : t.action === 'keys' ? t.app : '') || '';
 function showIcon(element, t) {
   if (t.icon !== 'app') { drawIcon(element, t.icon); return; }
   const image = appIcons[iconApp(t)];
@@ -136,6 +152,11 @@ $('#tile-form').oninput = (e) => {
     if (app) t.app = app; else delete t.app;
     fill(); changed(); return;
   }
+  if (name === 'action' && value.startsWith('preset:')) {
+    const [, group, index] = value.split(':'), [label, icon, preset] = PRESETS[group].items[index];
+    Object.assign(t, { action: PRESETS[group].action, value: preset, icon, label }); delete t.app;
+    fill(); changed(); return;
+  }
   if (name === 'w' || name === 'h') {
     const size = Number(value), w = name === 'w' ? size : t.w, h = name === 'h' ? size : t.h;
     if (!Number.isInteger(size) || size < 1) return;
@@ -187,7 +208,9 @@ function drawDevices() {
     board = data.board; devices = data.devices;
     $('#theme').replaceChildren(...data.themes.map((t) => new Option(t[0].toUpperCase() + t.slice(1), t))); $('#theme').value = board.theme;
     const f = $('#tile-form').elements;
-    f.kind.replaceChildren(...Object.entries(KINDS).map(([k, v]) => new Option(v, k))); f.action.replaceChildren(...Object.entries(ACTIONS).map(([k, v]) => new Option(v, k)),
+    f.kind.replaceChildren(...Object.entries(KINDS).map(([k, v]) => new Option(v, k))); f.action.replaceChildren(
+      ...Object.entries(ACTION_GROUPS).map(([group, actions]) => el('optgroup', { label: group }, ...Object.entries(actions).map(([k, v]) => new Option(v, k)))),
+      ...Object.entries(PRESETS).map(([group, { items }]) => el('optgroup', { label: group }, ...items.map(([label], i) => new Option(label, `preset:${group}:${i}`)))),
       ...Object.entries(MEETINGS).map(([service, { keys }]) => el('optgroup', { label: service }, ...Object.keys(keys).map((what) => new Option(MEETING_WORDS[what][0].toUpperCase() + MEETING_WORDS[what].slice(1), `meeting:${service}:${what}`)))));
     $('#icons').replaceChildren(...Object.keys(ICONS).map((name) => { const b = el('button', { type: 'button', title: name, onclick() { tile().icon = name; changed(); fill(); } }); b.setAttribute('aria-label', name); drawIcon(b, name); return b; }));
     $('#app').hidden = false; draw(); drawDevices();

@@ -8,12 +8,15 @@ public enum ActionKind: String, Codable, CaseIterable {
     case playPause, next, previous
     case volumeUp, volumeDown, muteToggle, micToggle
     case openApp, openURL, keys, typeText, shortcut
+    case setVolume, soundOutput
+    case quitApp, openFolder, hideOthers
     case darkMode, keepAwake, lock, displayOff, screenshot
+    case screenshotFile, sleep, brightnessUp, brightnessDown
     case page
 
     public var needsValue: Bool {
         switch self {
-        case .openApp, .openURL, .keys, .typeText, .shortcut, .page: return true
+        case .openApp, .openURL, .keys, .typeText, .shortcut, .page, .setVolume, .quitApp, .openFolder: return true
         default: return false
         }
     }
@@ -32,7 +35,7 @@ public struct Tile: Codable, Equatable {
     public var app: String?
 
     /// The app whose icon this tile can show.
-    public var iconApp: String? { action == .openApp ? value : action == .keys ? app : nil }
+    public var iconApp: String? { action == .openApp || action == .quitApp ? value : action == .keys ? app : nil }
 
     public init(_ id: String, _ x: Int, _ y: Int, _ w: Int, _ h: Int, _ kind: TileKind = .button,
                 label: String? = nil, icon: String? = nil, action: ActionKind? = nil, value: String? = nil, app: String? = nil) {
@@ -131,6 +134,12 @@ public struct Board: Codable, Equatable {
             if action.needsValue && value.isEmpty { throw BoardError("\"\(name)\" is missing its value.") }
             if action == .openURL { _ = try Board.checkedURL(value) }
             if action == .keys { _ = try KeyCombo(value) }
+            if action == .setVolume {
+                guard let level = Int(value), (0...100).contains(level) else { throw BoardError("\"\(name)\" needs a volume from 0 to 100.") }
+            }
+            if action == .openFolder && !(value.hasPrefix("/") || value.hasPrefix("~/")) {
+                throw BoardError("\"\(name)\" needs a whole path, like ~/Downloads.")
+            }
             if action == .page && !pageIDs.contains(value) { throw BoardError("\"\(name)\" opens a page that does not exist.") }
         case .clock:
             if !value.isEmpty && TimeZone(identifier: value) == nil { throw BoardError("\"\(value)\" is not a time zone. Try Europe/Paris.") }

@@ -75,4 +75,50 @@ enum Audio {
         var value: UInt32 = muted ? 1 : 0
         return AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr
     }
+
+    // MARK: Choosing an output
+
+    /// What the Sound menu would offer.
+    static func outputs() -> [(id: AudioDeviceID, name: String)] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var size = UInt32(0)
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.compactMap { id in
+            var usable = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceCanBeDefaultDevice, mScope: kAudioDevicePropertyScopeOutput,
+                                                    mElement: kAudioObjectPropertyElementMain)
+            var answer = UInt32(0), length = UInt32(MemoryLayout<UInt32>.size)
+            guard AudioObjectGetPropertyData(id, &usable, 0, nil, &length, &answer) == noErr, answer != 0 else { return nil }
+            var title = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName, mScope: kAudioObjectPropertyScopeGlobal,
+                                                   mElement: kAudioObjectPropertyElementMain)
+            var name: Unmanaged<CFString>?
+            length = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            guard AudioObjectGetPropertyData(id, &title, 0, nil, &length, &name) == noErr, let name else { return nil }
+            return (id, name.takeRetainedValue() as String)
+        }
+    }
+
+    /// By name, or on to the next one if the name is blank.
+    static func switchOutput(to name: String) throws {
+        let all = outputs()
+        guard !all.isEmpty else { throw BoardError("No audio device is connected.") }
+        var target: AudioDeviceID
+        if name.isEmpty {
+            let current = all.firstIndex { $0.id == device(.output) } ?? -1
+            target = all[(current + 1) % all.count].id
+        } else {
+            guard let hit = all.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+                throw BoardError("There is no \(name) connected. You have: \(all.map(\.name).joined(separator: ", ")).")
+            }
+            target = hit.id
+        }
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &target) == noErr else {
+            throw BoardError("macOS did not switch the sound output.")
+        }
+    }
 }

@@ -33,7 +33,18 @@ final class MacMachine: Machine {
         case .muteToggle:
             guard Audio.setMuted(!Audio.muted(.output), .output) else { throw BoardError("This speaker has no mute switch.") }
         case .micToggle: try toggleMic()
+        case .setVolume: try setVolume(Int(value) ?? 0)
+        case .soundOutput: try Audio.switchOutput(to: value)
         case .openApp: try openApp(value)
+        case .quitApp:
+            guard let target = Apps.running(value) else { throw BoardError("\(value) is not open.") }
+            // The polite way: an app with unsaved work still gets to ask about it.
+            target.terminate()
+        case .openFolder: try openFolder(value)
+        case .hideOthers:
+            DispatchQueue.main.async {
+                for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !app.isActive { app.hide() }
+            }
         case .openURL:
             let url = try Board.checkedURL(value)
             DispatchQueue.main.async { NSWorkspace.shared.open(url) }
@@ -46,6 +57,14 @@ final class MacMachine: Machine {
         case .lock: if !Self.lockScreen() { try press(KeyCombo("ctrl+cmd+q")) }
         case .displayOff: try run("/usr/bin/pmset", ["displaysleepnow"])
         case .screenshot: try run("/usr/sbin/screencapture", ["-i", "-c"])
+        case .screenshotFile:
+            let stamp = DateFormatter()
+            stamp.locale = Locale(identifier: "en_US_POSIX")
+            stamp.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+            try run("/usr/sbin/screencapture", ["-x", NSHomeDirectory() + "/Desktop/Old Hand \(stamp.string(from: Date())).png"])
+        case .sleep: try run("/usr/bin/pmset", ["sleepnow"])
+        case .brightnessUp: try mediaKey(2)
+        case .brightnessDown: try mediaKey(3)
         case .page: break
         }
     }
@@ -100,6 +119,15 @@ final class MacMachine: Machine {
     private func openApp(_ name: String) throws {
         guard let url = Apps.url(for: name) else { throw BoardError("There is no app called \(name) on this Mac.") }
         DispatchQueue.main.async { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
+    }
+
+    /// Folders only. An app is a folder too, and Open an app is the button for that.
+    private func openFolder(_ path: String) throws {
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard let kind = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]), kind.isDirectory == true, kind.isPackage != true else {
+            throw BoardError("There is no folder at \(path).")
+        }
+        DispatchQueue.main.async { NSWorkspace.shared.open(url) }
     }
 
     func icon(app: String) -> Data? { Apps.icon(for: app) }
@@ -334,6 +362,7 @@ final class DryMachine: Machine {
         case .muteToggle: state.muted.toggle()
         case .keepAwake: state.awake.toggle()
         case .playPause: move(to: spot); state.now?.playing.toggle()
+        case .setVolume: state.volume = Int(value ?? "")
         case .volumeUp: state.volume = min(100, (state.volume ?? 0) + 6)
         case .volumeDown: state.volume = max(0, (state.volume ?? 0) - 6)
         default: break
