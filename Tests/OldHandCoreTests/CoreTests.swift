@@ -289,4 +289,10 @@ struct Rig {
         #expect(combos.count > 30)
         for combo in combos { _ = try KeyCombo(combo) }
     }
+
+    /// The film is a data URI, so the page's own policy has to let it play.
+    @Test func thePadMayPlayItsStayAwakeFilm() throws {
+        let head = String(decoding: Response(type: "text/html", body: Data()).serialized(keepAlive: false), as: UTF8.self)
+        #expect(head.contains("media-src data:;"))
+    }
 }

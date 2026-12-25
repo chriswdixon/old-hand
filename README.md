@@ -27,7 +27,7 @@ There is no prebuilt download yet, because the app is not notarized by Apple.
 2. On the tablet, open the address it shows, such as `http://your-mac.local:7420`.
 3. Type the six digits.
 
-For a full screen board on an iPad, use Share > Add to Home Screen *before* you pair. iOS gives home screen pages their own storage, so a pairing made in Safari does not carry over. Set Auto-Lock to Never to keep the board lit.
+For a full screen board on an iPad, use Share > Add to Home Screen *before* you pair. iOS gives home screen pages their own storage, so a pairing made in Safari does not carry over. The board keeps the screen on by itself, starting with your first tap after it loads. Over plain HTTP it does this by playing a silent video, which can pause music on the tablet. If a tablet still goes dark, set Auto-Lock to Never.
 
 ## Make it yours
 

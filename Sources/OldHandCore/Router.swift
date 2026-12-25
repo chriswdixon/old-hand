@@ -68,6 +68,7 @@ public final class Router {
         "/": ("pad.html", "text/html; charset=utf-8"),
         "/pad.css": ("pad.css", "text/css; charset=utf-8"),
         "/pad.js": ("pad.js", "application/javascript; charset=utf-8"),
+        "/awake.js": ("awake.js", "application/javascript; charset=utf-8"),
         "/icons.js": ("icons.js", "application/javascript; charset=utf-8"),
         "/setup.css": ("setup.css", "text/css; charset=utf-8"),
         "/setup.js": ("setup.js", "application/javascript; charset=utf-8"),

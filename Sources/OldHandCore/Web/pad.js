@@ -378,5 +378,6 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && token && board) { poll(); } }, false);
   setInterval(function () { if (state && board) { refresh(); } }, 250);
 
+  keepAwake(function () { return !!(token && board); });
   if (token) { fetchBoard(); } else { unpair(); }
 }());

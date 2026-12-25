@@ -16,6 +16,7 @@ jobs:
         run: |
           npx -y acorn@8 --ecma5 --silent Sources/OldHandCore/Web/pad.js
           npx -y acorn@8 --ecma5 --silent Sources/OldHandCore/Web/icons.js
+          npx -y acorn@8 --ecma5 --silent Sources/OldHandCore/Web/awake.js
           npx -y acorn@8 --ecma5 --silent Sources/OldHandCore/Web/setup.js
           node --check Sources/OldHandCore/Web/edit.js
       - run: scripts/build-app.sh
