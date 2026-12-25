@@ -58,6 +58,14 @@ public struct Page: Codable, Equatable {
     }
 }
 
+/// What a tablet may change: which page each tile is on, where it sits and how big it is.
+public struct Layout: Decodable {
+    public struct Spot: Decodable { let id: String; let x: Int, y: Int, w: Int, h: Int }
+    public struct Sheet: Decodable { let id: String; let tiles: [Spot] }
+    public let revision: Int
+    public let pages: [Sheet]
+}
+
 public struct BoardError: Error, CustomStringConvertible {
     public let description: String
     public init(_ text: String) { description = text }
@@ -87,6 +95,23 @@ public struct Board: Codable, Equatable {
                 let harmless = tile.action == .page || [.clock, .timer, .pomodoro].contains(tile.kind)
                 if !harmless { copy.pages[p].tiles[t].value = nil }
                 copy.pages[p].tiles[t].app = nil
+            }
+        }
+        return copy
+    }
+
+    /// The same tiles in new places. Throws unless every tile is there exactly once.
+    public func arranged(_ layout: Layout) throws -> Board {
+        let spots = layout.pages.flatMap(\.tiles).map(\.id), mine = pages.flatMap { $0.tiles.map(\.id) }
+        guard layout.pages.map(\.id) == pages.map(\.id), spots.sorted() == mine.sorted() else {
+            throw BoardError("That layout does not match this board.")
+        }
+        var copy = self
+        for (p, sheet) in layout.pages.enumerated() {
+            copy.pages[p].tiles = sheet.tiles.compactMap { spot in
+                guard var tile = tile(spot.id) else { return nil }
+                tile.x = spot.x; tile.y = spot.y; tile.w = spot.w; tile.h = spot.h
+                return tile
             }
         }
         return copy

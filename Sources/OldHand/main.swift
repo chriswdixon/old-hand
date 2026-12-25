@@ -6,6 +6,7 @@ setvbuf(stdout, nil, _IOLBF, 0)
 struct Options {
     var port: UInt16 = 7420, securePort: UInt16 = 7443
     var https = false, loopback = false, headless = false, dryRun = false
+    var allowAll = false
     var directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("OldHand")
 
     init(_ arguments: [String]) {
@@ -25,13 +26,15 @@ struct Options {
             case "--loopback": loopback = true
             case "--headless": headless = true
             case "--dry-run": dryRun = true
+            case "--allow-all": allowAll = true
             case "--help":
                 print("""
-                Usage: OldHand [--port 7420] [--https] [--https-port 7443] [--data-dir PATH] [--loopback] [--headless] [--dry-run]
+                Usage: OldHand [--port 7420] [--https] [--https-port 7443] [--data-dir PATH] [--loopback] [--headless] [--dry-run] [--allow-all]
                   --https      turn HTTPS on, as the menu does, and leave it on
                   --loopback   listen on this Mac only
                   --headless   no menu bar item; print a pairing code and editor link instead
                   --dry-run    print actions instead of doing them
+                  --allow-all  ask macOS for every permission at once
                 """)
                 exit(0)
             default:

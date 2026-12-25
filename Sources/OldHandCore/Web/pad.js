@@ -5,6 +5,7 @@
   var pairForm = document.getElementById('pair'), toastEl = document.getElementById('toast');
   var memory = {}, token = load('token'), board = null, revision = null, state = null;
   var page = 0, updaters = [], skew = 0, misses = 0, polling = null, toastTimer = null, swipe = null;
+  var editing = false, held = null, saving = false, unsaved = false, pageDots = [];
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -52,7 +53,7 @@
 
   /* Pairing */
   function unpair() {
-    token = null; save('token', null); board = null; revision = null;
+    token = null; save('token', null); board = null; revision = null; editing = saving = unsaved = false; held = null;
     clearTimeout(polling);
     boardEl.hidden = dots.hidden = true; pairForm.hidden = false;
     document.body.className = 'bench';
@@ -77,6 +78,7 @@
   function fetchBoard() {
     call('GET', '/api/board', null, function (problem, data) {
       if (problem) { schedule(3000); return; }
+      if (held || saving) { schedule(1000); return; }
       board = data.board; revision = data.revision; appIcons = {};
       page = Math.min(page, board.pages.length - 1);
       pairForm.hidden = true; boardEl.hidden = dots.hidden = false;
@@ -96,7 +98,7 @@
       }
       misses = 0; toggle(document.body, 'offline', false);
       skew = data.time - Date.now(); state = data;
-      if (data.revision !== revision) { fetchBoard(); return; }
+      if (data.revision !== revision && !held && !saving) { fetchBoard(); return; }
       refresh(); schedule(1000);
     });
   }
@@ -332,16 +334,91 @@
       var el = make(presses ? 'button' : 'div', 'tile ' + tile.kind + (tile.w > 1 && tile.h > 1 ? ' big' : '') + (presses && tile.icon && tile.iconSize === 'full' ? ' full' : ''), slot);
       if (presses) { el.type = 'button'; }
       updaters.push(build[tile.kind](tile, el));
+      if (editing) { cover(slot, tile); }
     });
+    toggle(boardEl, 'editing', editing); pageDots = [];
     if (board.pages.length > 1) {
       board.pages.forEach(function (p, i) {
         var dot = make('button', i === page ? 'on' : '', dots, p.name);
-        dot.type = 'button';
+        dot.type = 'button'; pageDots.push(dot);
         if (i === page) { dot.setAttribute('aria-current', 'page'); }
         onTap(dot, function () { page = i; render(); });
       });
     }
+    var edit = make('button', 'edit', dots, editing ? 'Done' : 'Edit');
+    edit.type = 'button';
+    onTap(edit, function () {
+      editing = !editing; render();
+      if (editing) { toast('Drag to move. Drag a corner to resize.' + (board.pages.length > 1 ? ' Drop on a page name to send it there.' : '')); }
+    });
     if (state) { refresh(); }
+  }
+
+  /* Editing. A cover over each tile takes the touches, so nothing is pressed by accident. */
+  function cover(slot, tile) {
+    var sheet = make('div', 'cover', slot);
+    grab(sheet, slot, tile, false);
+    grab(make('div', 'corner', sheet), slot, tile, true);
+  }
+  function dotAt(point) {
+    for (var i = 0; i < pageDots.length; i++) {
+      var box = pageDots[i].getBoundingClientRect();
+      if (i !== page && point.clientX >= box.left && point.clientX <= box.right && point.clientY >= box.top - 12) { return i; }
+    }
+    return -1;
+  }
+  function grab(element, slot, tile, sizing) {
+    var from = null, last = null, wide = slot.offsetWidth, tall = slot.offsetHeight;
+    function down(point) {
+      if (held) { return; }
+      held = tile; from = last = { clientX: point.clientX, clientY: point.clientY };
+      wide = slot.offsetWidth; tall = slot.offsetHeight; toggle(slot, 'lifted', true);
+    }
+    function move(point) {
+      if (!from) { return; }
+      last = { clientX: point.clientX, clientY: point.clientY };
+      var dx = last.clientX - from.clientX, dy = last.clientY - from.clientY, over = sizing ? -1 : dotAt(last);
+      if (sizing) { slot.style.width = Math.max(40, wide + dx) + 'px'; slot.style.height = Math.max(40, tall + dy) + 'px'; }
+      else { slot.style.webkitTransform = slot.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; }
+      pageDots.forEach(function (dot, i) { toggle(dot, 'target', i === over); });
+    }
+    function up(cancelled) {
+      if (!from) { return; }
+      var here = board.pages[page], dx = Math.round((last.clientX - from.clientX) / (boardEl.offsetWidth / here.cols));
+      var dy = Math.round((last.clientY - from.clientY) / (boardEl.offsetHeight / here.rows)), over = sizing ? -1 : dotAt(last), fits = true;
+      from = held = null;
+      if (!cancelled && over >= 0) { fits = ARRANGE.send(here, board.pages[over], tile); }
+      else if (!cancelled && (dx || dy)) {
+        fits = sizing ? ARRANGE.place(here, tile, tile.x, tile.y, Math.min(here.cols - tile.x, tile.w + dx), Math.min(here.rows - tile.y, tile.h + dy)) :
+          ARRANGE.place(here, tile, tile.x + dx, tile.y + dy, tile.w, tile.h);
+      } else { over = -1; cancelled = true; }
+      render();
+      if (!fits) { toast(over >= 0 ? 'No room on ' + board.pages[over].name + '.' : 'No room there.'); }
+      else if (!cancelled) { if (over >= 0) { toast('Moved to ' + board.pages[over].name + '.'); } keepLayout(); }
+    }
+    function on(name, work) { element.addEventListener(name, function (e) { e.stopPropagation(); e.preventDefault(); work(e); }, false); }
+    on('touchstart', function (e) { down(e.targetTouches[0]); });
+    on('touchmove', function (e) { move(e.targetTouches[0]); });
+    on('touchend', function () { up(false); });
+    on('touchcancel', function () { up(true); });
+    on('mousedown', function (e) {
+      down(e);
+      function stop() { document.removeEventListener('mousemove', move, false); document.removeEventListener('mouseup', stop, false); up(false); }
+      document.addEventListener('mousemove', move, false); document.addEventListener('mouseup', stop, false);
+    });
+  }
+  /* One save at a time. Each needs the revision the last one made. */
+  function keepLayout() {
+    if (saving) { unsaved = true; return; }
+    saving = true; unsaved = false;
+    call('POST', '/api/layout', { revision: revision, pages: board.pages.map(function (p) {
+      return { id: p.id, tiles: p.tiles.map(function (t) { return { id: t.id, x: t.x, y: t.y, w: t.w, h: t.h }; }) };
+    }) }, function (problem, data) {
+      saving = false;
+      if (problem) { unsaved = false; toast(problem); fetchBoard(); return; }
+      revision = data.revision;
+      if (unsaved) { keepLayout(); }
+    });
   }
 
   /* Swipe between pages. The board follows the finger, and drags its heels where there is no page to go to. */

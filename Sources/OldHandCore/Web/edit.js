@@ -17,7 +17,7 @@ const ACTION_GROUPS = {
 const ACTIONS = Object.assign({}, ...Object.values(ACTION_GROUPS));
 // Ready-made buttons: name, icon, value. They fill in one of the actions above, so all of it stays editable.
 const PRESETS = {
-  'Mac extras': { action: 'openApp', items: [['Mission Control', 'grid', 'Mission Control'], ['Screen saver', 'star', 'ScreenSaverEngine'], ['Screenshot tools', 'camera', 'Screenshot']] },
+  'Mac extras': { action: 'openApp', items: [['Show all apps (F3)', 'grid', 'Mission Control'], ['Screen saver', 'star', 'ScreenSaverEngine'], ['Screenshot tools', 'camera', 'Screenshot']] },
   Editing: { action: 'keys', items: [['Copy', 'copy', 'cmd+c'], ['Paste', 'paste', 'cmd+v'], ['Cut', 'cut', 'cmd+x'], ['Undo', 'undo', 'cmd+z'], ['Redo', 'redo', 'cmd+shift+z'],
     ['Select all', 'text', 'cmd+a'], ['Save', 'save', 'cmd+s'], ['Find', 'search', 'cmd+f'], ['Print', 'print', 'cmd+p'], ['Emoji picker', 'smile', 'ctrl+cmd+space']] },
   'Browser tabs': { action: 'keys', items: [['New tab', 'plus', 'cmd+t'], ['Close tab', 'close', 'cmd+w'], ['Reopen tab', 'undo', 'cmd+shift+t'], ['Reload', 'reload', 'cmd+r'],
@@ -43,7 +43,7 @@ const MEETING_WORDS = { mic: 'mic', video: 'camera', share: 'share', hand: 'hand
 const SUGGESTED = { playPause: 'play', next: 'next', previous: 'previous', volumeUp: 'speaker', volumeDown: 'speaker', muteToggle: 'speaker', micToggle: 'mic', openApp: 'app', openURL: 'link', keys: 'key', typeText: 'text', shortcut: 'bolt', darkMode: 'moon', keepAwake: 'cup', lock: 'lock', displayOff: 'screen', screenshot: 'camera', page: 'folder',
   setVolume: 'speaker', soundOutput: 'headphones', quitApp: 'app', openFolder: 'folder', hideOthers: 'hide', screenshotFile: 'camera', sleep: 'moon', brightnessUp: 'sun', brightnessDown: 'dim' };
 
-let board, devices = [], pageIndex = 0, picked = null, dirty = false;
+let board, revision, devices = [], pageIndex = 0, picked = null, dirty = false;
 const appIcons = {};
 const iconApp = (t) => (['openApp', 'quitApp'].includes(t.action) ? t.value : ['keys', 'openURL'].includes(t.action) ? t.app : '') || '';
 function showIcon(element, t) {
@@ -67,7 +67,7 @@ const tile = () => page().tiles.find((t) => t.id === picked);
 const newID = () => 't' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 async function api(method, path, body) {
-  const response = await fetch(path, { method, headers: { 'X-OldHand-Admin': admin, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const response = await fetch(path, { method, headers: { 'X-OldHand-Admin': admin, 'Content-Type': 'application/json', ...(method === 'PUT' && { 'X-OldHand-Revision': revision }) }, body: body && JSON.stringify(body) });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Old Hand did not answer.');
   return data;
@@ -156,7 +156,7 @@ $('#tile-form').oninput = (e) => {
   }
   if (name === 'action' && value.startsWith('preset:')) {
     const [, group, index] = value.split(':'), [label, icon, preset] = PRESETS[group].items[index];
-    Object.assign(t, { action: PRESETS[group].action, value: preset, icon, label }); delete t.app;
+    Object.assign(t, { action: PRESETS[group].action, value: preset, icon, label: label.replace(' (F3)', '') }); delete t.app;
     fill(); changed(); return;
   }
   if (name === 'w' || name === 'h') {
@@ -192,7 +192,7 @@ async function save() {
   $('#save').disabled = true;
   const sent = JSON.stringify(board);
   try {
-    await api('PUT', '/api/admin/board', board);
+    revision = (await api('PUT', '/api/admin/board', board)).revision;
     if (JSON.stringify(board) === sent) { dirty = false; say('Saved. Your pads will update in a second.'); } else $('#save').disabled = false;
   } catch (error) { $('#save').disabled = false; say(error.message); }
 }
@@ -209,7 +209,7 @@ function drawDevices() {
 (async () => {
   try {
     const data = await api('GET', '/api/admin/board');
-    board = data.board; devices = data.devices;
+    board = data.board; revision = data.revision; devices = data.devices;
     $('#theme').replaceChildren(...data.themes.map((t) => new Option(t[0].toUpperCase() + t.slice(1), t))); $('#theme').value = board.theme;
     const f = $('#tile-form').elements;
     f.kind.replaceChildren(...Object.entries(KINDS).map(([k, v]) => new Option(v, k))); f.action.replaceChildren(

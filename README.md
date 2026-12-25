@@ -33,6 +33,8 @@ For a full screen board on an iPad, use Share > Add to Home Screen *before* you 
 
 Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and save. Paired tablets update in about a second.
 
+**Rearranging on the tablet.** Tap **Edit** at the bottom right, then drag tiles to move them, drag a corner to resize, or drop one on a page name to send it there. What is in the way moves over. Each change saves as you let go. Tap **Done** when finished. A tablet can only rearrange: adding, removing or changing what a button does still takes the editor on the Mac.
+
 | Buttons | Widgets |
 | --- | --- |
 | Play, next, previous | Clock, for any time zone |
@@ -80,11 +82,12 @@ On macOS 13 and 14, the certificate's key is also kept in your login keychain, a
 
 ## Permissions
 
-macOS asks for these only when a button or widget needs them.
+Click **Allow Everything...** in the Old Hand window to get these over with in one go. Otherwise macOS asks when a button or widget first needs one.
 
 - **Accessibility**: media keys, brightness, keyboard shortcuts and typing. Locking does not need it.
 - **Automation**: now playing, moving through a track, and dark mode.
 - **Screen Recording**: the snip and screenshot buttons.
+- **Desktop folder**: Screenshot to desktop saves there.
 
 An unsigned local build gets a new identity each time you rebuild, so macOS forgets its permissions. If Old Hand is already switched on in the list but still asks, remove it with the minus button and allow it again. To avoid that, run `scripts/make-signing-cert.sh` once. It adds a self-signed certificate to your login keychain, and later builds use it. If you have your own, build with `SIGN_ID="Your Identity" scripts/build-app.sh`.
 

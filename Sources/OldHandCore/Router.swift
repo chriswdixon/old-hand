@@ -72,6 +72,7 @@ public final class Router {
         "/": ("pad.html", "text/html; charset=utf-8"),
         "/pad.css": ("pad.css", "text/css; charset=utf-8"),
         "/pad.js": ("pad.js", "application/javascript; charset=utf-8"),
+        "/arrange.js": ("arrange.js", "application/javascript; charset=utf-8"),
         "/awake.js": ("awake.js", "application/javascript; charset=utf-8"),
         "/icons.js": ("icons.js", "application/javascript; charset=utf-8"),
         "/setup.css": ("setup.css", "text/css; charset=utf-8"),
@@ -203,6 +204,11 @@ public final class Router {
             guard let body = decode(Body.self, request), (0...86_400).contains(body.position) else { return .error(400, "Send a position in seconds.") }
             guard store.board.kinds.contains(.nowPlaying) else { return .error(404, "This board does not show what is playing.") }
             return attempt { try machine.seek(to: body.position) }
+        case ("POST", "/api/layout"):
+            // Where tiles sit, and nothing about what they do. Changing that takes the editor on the Mac.
+            guard let layout = decode(Layout.self, request) else { return .error(400, "Send a layout.") }
+            guard layout.revision == store.revision else { return .error(409, "The board changed on your Mac. Try that again.") }
+            return attempt { try store.save(store.board.arranged(layout)) } then: { ["revision": store.revision] }
         case ("POST", "/api/icon"):
             // By tile, not by app, so a pad cannot ask what is installed on this Mac.
             struct Body: Decodable { let tile: String }
@@ -221,14 +227,16 @@ public final class Router {
         return .json(["image": "data:image/png;base64," + png.base64EncodedString()])
     }
 
-    private func attempt(_ work: () throws -> Void) -> Response {
-        do { try work(); return .json(["ok": true]) } catch let error as BoardError { return .error(422, error.description) }
+    private func attempt(_ work: () throws -> Void) -> Response { attempt(work) { ["ok": true] } }
+
+    private func attempt<T: Encodable>(_ work: () throws -> Void, then reply: () -> T) -> Response {
+        do { try work(); return .json(reply()) } catch let error as BoardError { return .error(422, error.description) }
         catch { return .error(500, error.localizedDescription) }
     }
 
     private struct DeviceInfo: Encodable { let id: String; let name: String; let pairedAt: Double }
     private struct AdminBody: Encodable {
-        let board: Board, devices: [DeviceInfo], themes: [String]
+        let board: Board, devices: [DeviceInfo], themes: [String], revision: Int
     }
 
     private func admin(_ request: Request) -> Response {
@@ -238,10 +246,14 @@ public final class Router {
         switch (request.method, request.path) {
         case ("GET", "/api/admin/board"):
             let devices = store.devices.map { DeviceInfo(id: $0.id, name: $0.name, pairedAt: $0.pairedAt.timeIntervalSince1970 * 1000) }
-            return .json(AdminBody(board: store.board, devices: devices, themes: Board.themes))
+            return .json(AdminBody(board: store.board, devices: devices, themes: Board.themes, revision: store.revision))
         case ("PUT", "/api/admin/board"):
             guard let board = decode(Board.self, request) else { return .error(400, "That is not a board.") }
-            return attempt { try store.save(board) }
+            // A tablet can rearrange tiles while the editor is open. Do not let an old copy undo that.
+            if let seen = request.headers["x-oldhand-revision"], seen != String(store.revision) {
+                return .error(409, "The board was rearranged on a tablet. Reload this page to get the new layout, then make your change again.")
+            }
+            return attempt { try store.save(board) } then: { ["revision": store.revision] }
         case ("POST", "/api/admin/icon"):
             struct Body: Decodable { let app: String }
             guard let body = decode(Body.self, request) else { return .error(400, "Send an app name.") }

@@ -53,6 +53,39 @@ struct Rig {
 }
 
 @Suite struct RouterTests {
+    @Test func tabletsRearrangeButNeverRewire() throws {
+        let rig = try Rig(), headers = try rig.paired(), before = rig.store.board
+        func body(_ revision: Int, _ change: (inout [[String: Any]]) -> Void) throws -> String {
+            var pages: [[String: Any]] = before.pages.map { p in ["id": p.id, "tiles": p.tiles.map { ["id": $0.id, "x": $0.x, "y": $0.y, "w": $0.w, "h": $0.h] as [String: Any] }] }
+            change(&pages)
+            return String(decoding: try JSONSerialization.data(withJSONObject: ["revision": revision, "pages": pages]), as: UTF8.self)
+        }
+        func edit(_ pages: inout [[String: Any]], _ id: String, _ change: (inout [String: Any]) -> Void) {
+            var tiles = pages[0]["tiles"] as! [[String: Any]]
+            change(&tiles[tiles.firstIndex { $0["id"] as? String == id }!]); pages[0]["tiles"] = tiles
+        }
+        let start = rig.store.revision
+        let swap = try body(start) { p in
+            edit(&p, "dark") { $0["x"] = 5; $0["action"] = "openURL"; $0["value"] = "https://example.com" }
+            edit(&p, "lock") { $0["x"] = 4 }
+        }
+        #expect(rig.send("POST", "/api/layout", swap).status == 401)
+        #expect(rig.send("POST", "/api/layout", swap, headers: headers).status == 200)
+        #expect(rig.store.board.tile("dark")?.x == 5 && rig.store.board.tile("lock")?.x == 4)
+        #expect(rig.store.board.tile("dark")?.action == .darkMode && rig.store.board.tile("dark")?.value == nil)
+        #expect(rig.send("POST", "/api/layout", swap, headers: headers).status == 409)
+        let now = rig.store.revision
+        #expect(rig.send("POST", "/api/layout", try body(now) { edit(&$0, "dark") { $0["x"] = 5 } }, headers: headers).status == 422)
+        #expect(rig.send("POST", "/api/layout", try body(now) { edit(&$0, "dark") { $0["x"] = 99 } }, headers: headers).status == 422)
+        #expect(rig.send("POST", "/api/layout", try body(now) { edit(&$0, "dark") { $0["id"] = "lock" } }, headers: headers).status == 422)
+        #expect(rig.send("POST", "/api/layout", try body(now) { $0.removeLast() }, headers: headers).status == 422)
+        #expect(rig.store.revision == now)
+        // An editor that loaded before the tablet's change must not undo it.
+        let board = String(decoding: try JSONEncoder().encode(before), as: UTF8.self)
+        let admin = ["x-oldhand-admin": rig.router.adminToken, "x-oldhand-revision": String(start)]
+        #expect(rig.send("PUT", "/api/admin/board", board, headers: admin, loopback: true).status == 409)
+        #expect(rig.store.board.tile("dark")?.x == 5)
+    }
     @Test func pairThenPress() throws {
         let rig = try Rig()
         #expect(rig.send("POST", "/api/pair", #"{"code":"123456"}"#).status == 403)

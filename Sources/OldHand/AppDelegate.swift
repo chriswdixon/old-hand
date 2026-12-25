@@ -1,4 +1,5 @@
 import AppKit
+import os
 import OldHandCore
 import ServiceManagement
 
@@ -12,7 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusLabel = NSTextField(labelWithString: "Starting")
     private var pairingWindow: NSWindow?
     private var homeWindow: NSWindow?
-    private lazy var allowButton = NSButton(title: "Allow Keyboard Control...", target: self, action: #selector(askAccessibility))
+    private lazy var allowButton = NSButton(title: "Allow Everything...", target: self, action: #selector(allowEverything))
+    private let permissionLog = Logger(subsystem: "com.chriswdixon.oldhand", category: "permissions")
+    private var lastMissing: [String]?
+    private let missingLabel = NSTextField(labelWithString: "")
 
     init(options: Options, server: Server, router: Router, https: HTTPS) {
         self.https = https; self.options = options; self.server = server; self.router = router
@@ -55,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let atLogin = event?.eventID == AEEventID(kAEOpenApplication)
             && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         if !atLogin { showHome() }
+        if options.allowAll { allowEverything() }
         if https.isEnabled { startHTTPS() }
     }
 
@@ -76,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let buttons = NSStackView(views: [pairButton, NSButton(title: "Edit Board", target: self, action: #selector(edit)), more])
             let note = NSTextField(labelWithString: "You can close this window. Old Hand keeps running, under the hand in the menu bar.")
             note.textColor = .secondaryLabelColor
-            homeWindow = panel("Old Hand", [title, statusLabel, buttons, allowButton, note])
+            homeWindow = panel("Old Hand", [title, statusLabel, buttons, missingLabel, allowButton, note])
         }
         refreshAllow()
         NSApp.activate(ignoringOtherApps: true)
@@ -85,10 +90,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) { refreshAllow() }
 
-    /// Media keys, shortcuts and typing do nothing without this, so say so until it is allowed.
+    /// Some buttons do nothing without these, so name what is off until it is allowed.
     private func refreshAllow() {
+        showMissing()
+        Permissions.check { [weak self] in self?.showMissing() }
+    }
+
+    private func showMissing() {
         guard let window = homeWindow, let stack = window.contentView else { return }
-        allowButton.isHidden = AXIsProcessTrusted()
+        let missing = Permissions.missing()
+        if missing != lastMissing { lastMissing = missing; permissionLog.notice("not allowed yet: \(missing.joined(separator: ", "), privacy: .public)") }
+        missingLabel.stringValue = "Not allowed yet: " + missing.joined(separator: ", ")
+        missingLabel.isHidden = missing.isEmpty
+        allowButton.isHidden = missing.isEmpty
         window.setContentSize(stack.fittingSize)
     }
 
@@ -173,7 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, "Edit Board...", #selector(edit))
         add(menu, "Use HTTPS", #selector(toggleHTTPS)).state = https.isEnabled ? .on : .off
         menu.addItem(.separator())
-        if !AXIsProcessTrusted() { add(menu, "Allow Keyboard Control...", #selector(askAccessibility)) }
+        if !Permissions.missing().isEmpty { add(menu, "Allow Everything...", #selector(allowEverything)) }
         if Bundle.main.bundleIdentifier != nil {
             add(menu, "Open at Login", #selector(toggleLogin)).state = SMAppService.mainApp.status == .enabled ? .on : .off
         }
@@ -224,8 +238,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.open(URL(string: "http://localhost:\(options.port)/edit#\(router.adminToken)")!)
     }
 
-    @objc private func askAccessibility() {
-        MacMachine.askAccessibility()
+    @objc private func allowEverything() {
+        Permissions.askForAll { [weak self] in self?.refreshAllow() }
     }
 
     @objc private func toggleLogin() {
