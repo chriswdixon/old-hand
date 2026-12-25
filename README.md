@@ -53,6 +53,12 @@ Swipe left or right to change page, or tap its name at the bottom.
 
 **App icons.** Type `app` in a tile's Icon box to use the icon of the app it opens or controls. New "Open an app" tiles do this already. A link can borrow an app's logo too: name the app under "Use the logo of this app".
 
+**Your own images.** Under Icon, choose **Or use your own image**. It is shrunk and stored on your Mac, next to your board.
+
+**Spotify player.** Cover art, a track bar, and back, play and skip in one tile. Give it at least 3 by 2.
+
+**Batteries.** Your Mac, plus AirPods (each ear and the case) and other Bluetooth devices while they are connected.
+
 **Big logos.** Set a button's Icon size to **Whole button** to fill it with its icon and drop the label.
 
 **Ready-made buttons.** Lower in the "Does" menu are buttons for editing (copy, paste, undo), browser tabs, windows, Mission Control and the screen saver. Pick one and it fills in the shortcut, the icon and the label.
@@ -105,7 +111,7 @@ The pad page is written in ES5 with no CSS grid or custom properties, aiming at 
 - With HTTPS on, tablets cannot fall back to HTTP. If HTTPS fails to start, they are refused.
 - Do not put passwords in "Type some text" tiles. They are saved as plain text on your Mac.
 
-Only weather leaves your network, and only if you add a weather tile. [Open-Meteo](https://open-meteo.com) gets the coordinates of the place. If you typed a name instead of coordinates, Apple is asked where it is each time Old Hand starts.
+Only two things leave your network, and only if you add their tiles. The Spotify player fetches cover art from Spotify. Weather looks up its place: [Open-Meteo](https://open-meteo.com) gets the coordinates of the place. If you typed a name instead of coordinates, Apple is asked where it is each time Old Hand starts.
 
 ## Develop
 

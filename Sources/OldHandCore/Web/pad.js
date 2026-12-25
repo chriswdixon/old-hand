@@ -143,7 +143,7 @@
     }, false);
   }
 
-  /* App icons come from the Mac once per board. Until one arrives, or if the app is gone, a window stands in. */
+  /* App icons and your own pictures come from the Mac once per board. Until one arrives, or if the app is gone, a window stands in. */
   var appIcons = {};
   function drawAppIcon(element, tile) {
     drawIcon(element, 'window');
@@ -159,11 +159,65 @@
     return (h ? h + ':' + two(m) : m) + ':' + two(seconds % 60);
   }
 
+  /* Where the track is, and a way to move through it. Returns its updater. */
+  function trackBar(middle) {
+    var bar = make('div', 'bar', middle), gone = make('em', '', bar), fill = make('span', '', make('i', '', bar)), total = make('em', 'total', bar);
+    var line = fill.parentNode, dragging = false, wanted = null, askedAt = 0, nudge = null;
+    bar.hidden = true;
+    bar.setAttribute('role', 'slider'); bar.setAttribute('tabindex', '0'); bar.setAttribute('aria-label', 'Track position'); bar.setAttribute('aria-valuemin', '0');
+    function length() { var n = state && state.machine.now; return (n && n.duration) || 0; }
+    function heard() {
+      var n = state.machine.now;
+      return Math.max(0, Math.min(n.duration, Math.floor(n.position + (n.playing ? (now() - n.at) / 1000 : 0))));
+    }
+    function show(spot) {
+      var all = length(), text = clockTime(spot);
+      fill.style.width = spot / all * 100 + '%'; setText(gone, text); setText(total, clockTime(all));
+      bar.setAttribute('aria-valuemax', String(all)); bar.setAttribute('aria-valuenow', String(spot)); bar.setAttribute('aria-valuetext', text + ' of ' + clockTime(all));
+    }
+    function seek() {
+      nudge = null; askedAt = Date.now();
+      call('POST', '/api/seek', { position: wanted }, function (problem) { if (problem) { wanted = null; toast(problem); } });
+    }
+    onDrag(bar, function (point) {
+      var box = line.getBoundingClientRect();
+      if (!length()) { return; }
+      dragging = true;
+      wanted = Math.round(Math.max(0, Math.min(1, (point.clientX - box.left) / box.width)) * length()); show(wanted);
+    }, function (cancelled) {
+      if (!dragging) { return; }
+      dragging = false;
+      if (cancelled) { wanted = null; } else { seek(); }
+    });
+    bar.addEventListener('keydown', function (e) {
+      var step = { 38: 5, 39: 5, 40: -5, 37: -5 }[e.keyCode];
+      if (!step || !length()) { return; }
+      e.preventDefault();
+      wanted = Math.max(0, Math.min(length(), (wanted === null ? heard() : wanted) + step)); show(wanted);
+      clearTimeout(nudge); nudge = setTimeout(seek, 300);
+    }, false);
+    return function () {
+      var n = state.machine.now;
+      bar.hidden = !(n && n.duration);
+      if (!bar.hidden && !dragging && !nudge) {
+        /* Hold the new spot until the Mac reports it, so the bar does not jump back and forth. */
+        if (wanted !== null && (Math.abs(heard() - wanted) < 5 || Date.now() - askedAt > 4000)) { wanted = null; }
+        show(wanted === null ? heard() : Math.min(wanted, n.duration));
+      }
+    };
+  }
+
+  function nameTrack(track, sub) {
+    var n = state.machine.now;
+    setText(track, n ? n.title : 'Nothing playing');
+    setText(sub, n ? n.artist + (n.playing ? '' : ' (paused)') : 'Start something in Spotify');
+  }
+
   /* Tiles */
   var build = {
     button: function (tile, el) {
       var icon = make('span', 'icon', el), name = make('span', 'name', el, tile.label || ''), shown = null;
-      function show(which) { if (which !== shown) { shown = which; if (which === 'app') { drawAppIcon(icon, tile); } else { drawIcon(icon, which); } toggle(icon, 'words', which !== 'app' && !ICONS[which]); } }
+      function show(which) { if (which !== shown) { shown = which; toggle(icon, 'picture', which === 'image'); if (which === 'app' || which === 'image') { drawAppIcon(icon, tile); } else { drawIcon(icon, which); } toggle(icon, 'words', which !== 'app' && which !== 'image' && !ICONS[which]); } }
       show(tile.icon);
       onTap(el, function () {
         if (tile.action === 'page') { goTo(tile.value); } else { act('POST', '/api/press', { tile: tile.id }); }
@@ -188,52 +242,61 @@
       };
     },
     nowPlaying: function (tile, el) {
-      var middle = make('div', 'middle', el), track = make('div', 'track', middle), sub = make('div', 'sub', middle);
-      var bar = make('div', 'bar', middle), gone = make('em', '', bar), fill = make('span', '', make('i', '', bar)), total = make('em', 'total', bar);
-      var line = fill.parentNode, dragging = false, wanted = null, askedAt = 0, nudge = null;
-      bar.hidden = true;
-      bar.setAttribute('role', 'slider'); bar.setAttribute('tabindex', '0'); bar.setAttribute('aria-label', 'Track position'); bar.setAttribute('aria-valuemin', '0');
-      function length() { var n = state && state.machine.now; return (n && n.duration) || 0; }
-      function heard() {
-        var n = state.machine.now;
-        return Math.max(0, Math.min(n.duration, Math.floor(n.position + (n.playing ? (now() - n.at) / 1000 : 0))));
+      var middle = make('div', 'middle', el), track = make('div', 'track', middle), sub = make('div', 'sub', middle), bar = trackBar(middle);
+      return function () { bar(); nameTrack(track, sub); };
+    },
+    player: function (tile, el) {
+      var art = make('div', 'art', el), info = make('div', 'info', el), track = make('div', 'track', info), sub = make('div', 'sub', info);
+      var bar = trackBar(info), controls = make('div', 'controls', info), asked = null, play = null, playing = null;
+      function control(icon, label, command) {
+        var button = make('button', 'control', controls);
+        button.type = 'button'; button.setAttribute('aria-label', label); drawIcon(button, icon);
+        onTap(button, function () { act('POST', '/api/player', { command: command }); });
+        return button;
       }
-      function show(spot) {
-        var all = length(), text = clockTime(spot);
-        fill.style.width = spot / all * 100 + '%'; setText(gone, text); setText(total, clockTime(all));
-        bar.setAttribute('aria-valuemax', String(all)); bar.setAttribute('aria-valuenow', String(spot)); bar.setAttribute('aria-valuetext', text + ' of ' + clockTime(all));
+      control('previous', 'Back', 'previous'); play = control('play', 'Play or pause', 'playPause'); control('next', 'Skip', 'next');
+      function cover(id) {
+        if (id === asked) { return; }
+        asked = id;
+        if (!id) { drawIcon(art, 'headphones'); return; }
+        call('POST', '/api/art', {}, function (problem, data) {
+          if (problem) { asked = null; return; }
+          if (asked !== id) { return; }
+          art.innerHTML = ''; var img = make('img', '', art); img.alt = ''; img.src = data.image;
+        });
       }
-      function seek() {
-        nudge = null; askedAt = Date.now();
-        call('POST', '/api/seek', { position: wanted }, function (problem) { if (problem) { wanted = null; toast(problem); } });
+      drawIcon(art, 'headphones');
+      /* Beside the words when the tile is wide, above them when it is tall. */
+      function layOut() {
+        var w = el.offsetWidth, h = el.offsetHeight, wide = w > h * 1.15, gap = 14;
+        var size = Math.max(0, Math.round(wide ? Math.min(h - gap * 2, w * 0.48) : Math.min(w - gap * 2, h - 190)));
+        art.style.width = art.style.height = size + 'px'; art.hidden = size < 40;
+        art.style.left = (wide ? gap : Math.round((w - size) / 2)) + 'px'; art.style.top = (wide ? Math.round((h - size) / 2) : gap) + 'px';
+        toggle(el, 'roomy', wide ? h > 300 : w > 420);
+        info.style.left = (wide && !art.hidden ? size + gap * 2 : gap) + 'px';
+        info.style.top = Math.round(wide || art.hidden ? (h - info.offsetHeight) / 2 : size + gap * 2) + 'px';
       }
-      onDrag(bar, function (point) {
-        var box = line.getBoundingClientRect();
-        if (!length()) { return; }
-        dragging = true;
-        wanted = Math.round(Math.max(0, Math.min(1, (point.clientX - box.left) / box.width)) * length()); show(wanted);
-      }, function (cancelled) {
-        if (!dragging) { return; }
-        dragging = false;
-        if (cancelled) { wanted = null; } else { seek(); }
-      });
-      bar.addEventListener('keydown', function (e) {
-        var step = { 38: 5, 39: 5, 40: -5, 37: -5 }[e.keyCode];
-        if (!step || !length()) { return; }
-        e.preventDefault();
-        wanted = Math.max(0, Math.min(length(), (wanted === null ? heard() : wanted) + step)); show(wanted);
-        clearTimeout(nudge); nudge = setTimeout(seek, 300);
-      }, false);
       return function () {
-        var n = state.machine.now;
-        bar.hidden = !(n && n.duration);
-        if (!bar.hidden && !dragging && !nudge) {
-          /* Hold the new spot until the Mac reports it, so the bar does not jump back and forth. */
-          if (wanted !== null && (Math.abs(heard() - wanted) < 5 || Date.now() - askedAt > 4000)) { wanted = null; }
-          show(wanted === null ? heard() : Math.min(wanted, n.duration));
+        var n = state.machine.now, on = !!(n && n.playing);
+        bar(); nameTrack(track, sub); cover((n && n.art) || null); layOut();
+        if (on !== playing) { playing = on; drawIcon(play, on ? 'pause' : 'play'); }
+      };
+    },
+    battery: function (tile, el) {
+      var middle = make('div', 'middle', el), drawn = null, rows = [];
+      return function () {
+        var list = state.machine.batteries, names = list.map(function (b) { return b.name; }).join('|');
+        if (names !== drawn) {
+          drawn = names; middle.innerHTML = '';
+          rows = list.map(function (b) {
+            var r = make('div', 'row long', middle); make('b', '', r, b.name);
+            return { bar: make('span', '', make('i', '', r)), text: make('em', '', r) };
+          });
+          if (!list.some(function (b) { return b.name !== 'This Mac'; })) { make('div', 'sub', middle, 'No AirPods connected'); }
         }
-        setText(track, n ? n.title : 'Nothing playing');
-        setText(sub, n ? n.artist + (n.playing ? '' : ' (paused)') : 'Start something in Spotify');
+        list.forEach(function (b, i) {
+          rows[i].bar.style.width = b.level + '%'; toggle(rows[i].bar, 'low', b.level <= 20); setText(rows[i].text, b.level + '%');
+        });
       };
     },
     volume: function (tile, el) {

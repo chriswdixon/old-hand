@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TileKind: String, Codable, CaseIterable {
-    case button, clock, volume, nowPlaying, timer, pomodoro, stats, weather
+    case button, clock, volume, nowPlaying, player, timer, pomodoro, stats, battery, weather
 }
 
 public enum ActionKind: String, Codable, CaseIterable {
@@ -35,6 +35,8 @@ public struct Tile: Codable, Equatable {
     public var app: String?
     /// "full" lets the icon take the whole button. Nil is a small icon with the label under it.
     public var iconSize: String?
+    /// For the icon "image": which saved picture. See Store.saveImage.
+    public var image: String?
 
     /// The app whose icon this tile can show.
     public var iconApp: String? { action == .openApp || action == .quitApp ? value : action == .keys || action == .openURL ? app : nil }
@@ -95,6 +97,7 @@ public struct Board: Codable, Equatable {
                 let harmless = tile.action == .page || [.clock, .timer, .pomodoro].contains(tile.kind)
                 if !harmless { copy.pages[p].tiles[t].value = nil }
                 copy.pages[p].tiles[t].app = nil
+                copy.pages[p].tiles[t].image = nil
             }
         }
         return copy
@@ -149,6 +152,9 @@ public struct Board: Codable, Equatable {
                     throw BoardError("\"\(name)\" has a label, icon, value or app that is too long.")
                 }
                 guard [nil, "full"].contains(tile.iconSize) else { throw BoardError("\"\(name)\" has an icon size Old Hand does not know.") }
+                if tile.icon == "image" || tile.image != nil {
+                    guard let image = tile.image, Store.isImageID(image) else { throw BoardError("\"\(name)\" has no picture yet. Choose one, or pick another icon.") }
+                }
                 try validate(tile, name: name, pageIDs: pageIDs)
             }
         }
@@ -181,7 +187,7 @@ public struct Board: Codable, Equatable {
             guard numbers ? Board.coordinates(value) != nil : value.trimmingCharacters(in: .whitespaces).count > 1, value.count <= 200 else {
                 throw BoardError("\"\(name)\" needs a place, like Chicago, IL.")
             }
-        case .volume, .nowPlaying, .stats: break
+        case .volume, .nowPlaying, .player, .stats, .battery: break
         }
     }
 

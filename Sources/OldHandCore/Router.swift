@@ -6,6 +6,8 @@ public struct NowPlaying: Codable, Equatable {
     public var position: Int?, duration: Int?
     /// When the position was read, in milliseconds since 1970. Pads count on from here.
     public var at: Double?
+    /// Changes with the cover. Nil until there is one to fetch.
+    public var art: String?
     public init(title: String, artist: String, playing: Bool, position: Int? = nil, duration: Int? = nil, at: Double? = nil) {
         self.title = title; self.artist = artist; self.playing = playing
         self.position = position; self.duration = duration; self.at = at
@@ -31,6 +33,7 @@ public struct Snapshot: Codable {
     public var cpu: Int?
     public var memory: Int?
     public var battery: Int?
+    public var batteries: [Battery] = []
     public var weather: [String: Weather] = [:]
     /// Why a weather tile has nothing to show, by tile id.
     public var weatherProblems: [String: String] = [:]
@@ -44,6 +47,8 @@ public protocol Machine: AnyObject {
     func seek(to seconds: Int) throws
     /// A PNG, or nil if there is no such app.
     func icon(app: String) -> Data?
+    /// The cover of the current track, as a JPEG or PNG.
+    func artwork() -> Data?
     func snapshot(for board: Board) -> Snapshot
 }
 
@@ -202,19 +207,27 @@ public final class Router {
         case ("POST", "/api/seek"):
             struct Body: Decodable { let position: Int }
             guard let body = decode(Body.self, request), (0...86_400).contains(body.position) else { return .error(400, "Send a position in seconds.") }
-            guard store.board.kinds.contains(.nowPlaying) else { return .error(404, "This board does not show what is playing.") }
+            guard !store.board.kinds.isDisjoint(with: [.nowPlaying, .player]) else { return .error(404, "This board does not show what is playing.") }
             return attempt { try machine.seek(to: body.position) }
         case ("POST", "/api/layout"):
             // Where tiles sit, and nothing about what they do. Changing that takes the editor on the Mac.
             guard let layout = decode(Layout.self, request) else { return .error(400, "Send a layout.") }
             guard layout.revision == store.revision else { return .error(409, "The board changed on your Mac. Try that again.") }
             return attempt { try store.save(store.board.arranged(layout)) } then: { ["revision": store.revision] }
+        case ("POST", "/api/player"):
+            struct Body: Decodable { let command: ActionKind }
+            guard let body = decode(Body.self, request), [.playPause, .next, .previous].contains(body.command) else { return .error(400, "Send playPause, next or previous.") }
+            guard store.board.kinds.contains(.player) else { return .error(404, "This board has no player.") }
+            return attempt { try machine.perform(body.command, value: nil, app: nil) }
+        case ("POST", "/api/art"):
+            guard store.board.kinds.contains(.player), let art = machine.artwork() else { return .error(404, "There is no cover.") }
+            return .json(["image": Self.dataURI(art)])
         case ("POST", "/api/icon"):
             // By tile, not by app, so a pad cannot ask what is installed on this Mac.
             struct Body: Decodable { let tile: String }
-            guard let body = decode(Body.self, request), let tile = store.board.tile(body.tile), tile.icon == "app", let app = tile.iconApp else {
-                return .error(404, "That tile has no app icon.")
-            }
+            guard let body = decode(Body.self, request), let tile = store.board.tile(body.tile) else { return .error(404, "That tile is gone.") }
+            if tile.icon == "image", let image = tile.image { return picture(image) }
+            guard tile.icon == "app", let app = tile.iconApp else { return .error(404, "That tile has no app icon.") }
             return icon(app)
         default:
             return .error(404, "Nothing here.")
@@ -224,7 +237,16 @@ public final class Router {
     /// Sent as a data URI, because an img tag cannot carry the pairing token.
     private func icon(_ app: String) -> Response {
         guard let png = machine.icon(app: app) else { return .error(404, "There is no app called \(app) on this Mac.") }
-        return .json(["image": "data:image/png;base64," + png.base64EncodedString()])
+        return .json(["image": Self.dataURI(png)])
+    }
+
+    private func picture(_ id: String) -> Response {
+        guard let png = store.image(id) else { return .error(404, "That picture is missing.") }
+        return .json(["image": Self.dataURI(png)])
+    }
+
+    private static func dataURI(_ image: Data) -> String {
+        "data:image/\(image.starts(with: [0xFF, 0xD8]) ? "jpeg" : "png");base64," + image.base64EncodedString()
     }
 
     private func attempt(_ work: () throws -> Void) -> Response { attempt(work) { ["ok": true] } }
@@ -255,9 +277,15 @@ public final class Router {
             }
             return attempt { try store.save(board) } then: { ["revision": store.revision] }
         case ("POST", "/api/admin/icon"):
-            struct Body: Decodable { let app: String }
+            struct Body: Decodable { let app: String?, image: String? }
             guard let body = decode(Body.self, request) else { return .error(400, "Send an app name.") }
-            return icon(body.app)
+            if let image = body.image { return picture(image) }
+            return icon(body.app ?? "")
+        case ("POST", "/api/admin/image"):
+            struct Body: Decodable { let png: Data }
+            guard let body = decode(Body.self, request) else { return .error(400, "Send a picture.") }
+            var id = ""
+            return attempt { id = try store.saveImage(body.png) } then: { ["image": id] }
         case ("POST", "/api/admin/forget"):
             struct Body: Decodable { let id: String }
             guard let body = decode(Body.self, request) else { return .error(400, "Send a device id.") }

@@ -38,6 +38,16 @@ button.tile { cursor: pointer; }
 .row i { position: absolute; left: 68px; right: 50px; top: 8px; height: 8px; border-radius: 4px; overflow: hidden; }
 .row i span { display: block; height: 100%; width: 0; }
 .row em { position: absolute; right: 0; font-style: normal; }
+.row.long b { width: 104px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .row.long i { left: 110px; }
+.row .low { background: #d9483b !important; }
+.art { position: absolute; border-radius: 8px; overflow: hidden; }
+.art img, .art svg { display: block; width: 100%; height: 100%; object-fit: cover; } .art svg { padding: 22%; opacity: 0.5; }
+.info { position: absolute; right: 14px; }
+.info .controls { margin-top: 6px; }
+.control { width: 33.33%; height: 48px; border: 0; background: none; color: inherit; padding: 0; cursor: pointer; }
+.control svg { display: block; width: 30px; height: 30px; margin: 0 auto; pointer-events: none; }
+.roomy .track { font-size: 32px; } .roomy .sub { font-size: 20px; margin-bottom: 14px; }
+.roomy .control { height: 84px; } .roomy .control svg { width: 48px; height: 48px; }
 /* Taller than it looks, so a thumb can find it. */
 .bar { position: relative; height: 32px; margin-top: 2px; font-size: 13px; line-height: 32px; cursor: pointer; }
 .bar em { position: absolute; left: 0; font-style: normal; font-feature-settings: "tnum"; } .bar .total { left: auto; right: 0; }
@@ -128,6 +138,8 @@ button.tile { cursor: pointer; }
 .full .icon svg, .full .icon img { position: absolute; left: 8%; top: 8%; width: 84%; height: 84%; object-fit: contain; }
 /* Mac app icons come with a clear margin, which would leave them looking small. */
 .full .icon img { left: -6%; top: -6%; width: 112%; height: 112%; }
+.icon.picture img { object-fit: contain; }
+.full .icon.picture img { left: 0; top: 0; width: 100%; height: 100%; }
 .full .icon.words { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; }
 .full .name { left: 0; right: auto; bottom: 0; width: 1px; height: 1px; clip: rect(0 0 0 0); }
 @media (prefers-reduced-motion: reduce) { .editing .slot .tile, .editing .slot .cover { animation: none; } #toast, #board.glide { -webkit-transition: none; transition: none; } .pressed { -webkit-transform: none; transform: none; } }

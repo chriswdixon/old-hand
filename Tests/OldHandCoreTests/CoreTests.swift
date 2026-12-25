@@ -10,6 +10,7 @@ final class FakeMachine: Machine {
     func perform(_ action: ActionKind, value: String?, app: String?) throws { performed.append((action, value)); apps.append(app) }
     func seek(to seconds: Int) throws { sought.append(seconds) }
     func icon(app: String) -> Data? { app == "Safari" ? Data("png".utf8) : nil }
+    func artwork() -> Data? { Data([0xFF, 0xD8, 1]) }
     func setVolume(_ percent: Int) throws { volume = percent }
     func snapshot(for board: Board) -> Snapshot { Snapshot() }
 }
@@ -49,6 +50,49 @@ struct Rig {
         let code = pairing.open()
         for _ in 0..<5 { #expect(!pairing.redeem("nope")) }
         #expect(!pairing.redeem(code))
+    }
+}
+
+@Suite struct WidgetTests {
+    @Test func readsAirPodsAndSkipsWhatIsNotConnected() {
+        let json = #"{"SPBluetoothDataType":[{"device_connected":[{"Sam’s AirPods Pro":{"device_batteryLevelLeft":"81%","device_batteryLevelRight":"79%","device_batteryLevelCase":"40%"}},{"Magic Mouse":{"device_batteryLevelMain":"55%"}},{"Speaker":{}}],"device_not_connected":[{"Old":{"device_batteryLevelMain":"9%"}}]}]}"#
+        #expect(Battery.bluetooth(Data(json.utf8)) == [Battery(name: "AirPods left", level: 81), Battery(name: "AirPods right", level: 79),
+                                                      Battery(name: "AirPods case", level: 40), Battery(name: "Magic Mouse", level: 55)])
+        #expect(Battery.bluetooth(Data("nonsense".utf8)).isEmpty)
+    }
+    @Test func playerOnlyPlaysAndSkips() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        #expect(rig.send("POST", "/api/player", #"{"command":"next"}"#, headers: headers).status == 404)
+        #expect(rig.send("POST", "/api/art", headers: headers).status == 404)
+        var board = rig.store.board
+        board.pages[0].tiles = [Tile("p", 0, 0, 3, 2, .player)]
+        board.pages[1].tiles.removeAll { $0.id == "home2" }
+        try rig.store.save(board)
+        #expect(rig.send("POST", "/api/player", #"{"command":"next"}"#).status == 401)
+        #expect(rig.send("POST", "/api/player", #"{"command":"next"}"#, headers: headers).status == 200)
+        #expect(rig.send("POST", "/api/player", #"{"command":"sleep"}"#, headers: headers).status == 400)
+        #expect(rig.machine.performed.map(\.0) == [.next])
+        #expect(String(decoding: rig.send("POST", "/api/art", headers: headers).body, as: UTF8.self).contains("image\\/jpeg") || String(decoding: rig.send("POST", "/api/art", headers: headers).body, as: UTF8.self).contains("image/jpeg"))
+    }
+    @Test func ownPictures() throws {
+        let rig = try Rig(), headers = try rig.paired(), admin = ["x-oldhand-admin": rig.router.adminToken]
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3])
+        func upload(_ data: Data) -> Response { rig.send("POST", "/api/admin/image", "{\"png\":\"\(data.base64EncodedString())\"}", headers: admin, loopback: true) }
+        #expect(rig.send("POST", "/api/admin/image", "{}", headers: headers).status == 403)
+        #expect(upload(Data("<svg onload=x>".utf8)).status == 422)
+        #expect(upload(png + Data(count: 700_000)).status == 422)
+        #expect(upload(png).status == 200)
+        let id = try rig.store.saveImage(png)
+        #expect(rig.store.image(id) == png && rig.store.image("../board") == nil)
+        var board = rig.store.board
+        board.pages[0].tiles[3].icon = "image"
+        #expect(throws: BoardError.self) { try board.validate() }
+        board.pages[0].tiles[3].image = "../../../../etc/passwd"
+        #expect(throws: BoardError.self) { try board.validate() }
+        board.pages[0].tiles[3].image = id
+        try rig.store.save(board)
+        #expect(rig.store.board.redacted().pages[0].tiles[3].image == nil)
+        #expect(rig.send("POST", "/api/icon", "{\"tile\":\"\(board.pages[0].tiles[3].id)\"}", headers: headers).status == 200)
     }
 }
 

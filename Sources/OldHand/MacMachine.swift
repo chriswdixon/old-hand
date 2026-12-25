@@ -15,6 +15,9 @@ final class MacMachine: Machine {
     private var weatherFetched: [String: Date] = [:]
     private var places: [String: Place] = [:]
     private let stats = Stats()
+    /// The cover of the current track, and where it came from. Guarded by the lock.
+    private var art: (url: String, data: Data?)?
+    private var batteries: [Battery] = [], batteriesRead = Date.distantPast
     private static let spotifyID = "com.spotify.client"
     private var awake: IOPMAssertionID?
     /// Input level to go back to, for microphones that have a level but no mute switch.
@@ -264,7 +267,14 @@ final class MacMachine: Machine {
         if kinds.contains(.stats) {
             next.cpu = stats.cpu(); next.memory = stats.memory(); next.battery = stats.battery()
         }
-        next.now = kinds.contains(.nowPlaying) ? nowPlaying() : nil
+        next.now = kinds.isDisjoint(with: [.nowPlaying, .player]) ? nil : nowPlaying(cover: kinds.contains(.player))
+        if kinds.contains(.battery) {
+            if Date().timeIntervalSince(batteriesRead) > 30 {
+                batteriesRead = Date()
+                batteries = capture("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"], timeout: 10).map { Battery.bluetooth(Data($0.utf8)) } ?? []
+            }
+            next.batteries = (stats.battery().map { [Battery(name: "This Mac", level: $0)] } ?? []) + batteries
+        }
         lock.lock()
         next.weather = cached.weather
         next.weatherProblems = cached.weatherProblems
@@ -275,7 +285,7 @@ final class MacMachine: Machine {
     }
 
     /// Only asks if Spotify is already open, so nothing gets launched.
-    private func nowPlaying() -> NowPlaying? {
+    private func nowPlaying(cover: Bool) -> NowPlaying? {
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: Self.spotifyID).isEmpty else { return nil }
         // Whole numbers only: AppleScript writes decimals with the local separator. Hence the try, for anything without a length.
         let script = """
@@ -283,20 +293,43 @@ final class MacMachine: Machine {
           if player state is stopped then return ""
           set spot to -1
           set total to 0
+          set art to ""
+          try
+            set art to artwork url of current track
+          end try
           try
             set spot to (player position) div 1
             set total to (duration of current track) div 1000
           end try
-          return (player state as text) & linefeed & spot & linefeed & total & linefeed & (name of current track) & linefeed & (artist of current track)
+          return (player state as text) & linefeed & spot & linefeed & total & linefeed & art & linefeed & (name of current track) & linefeed & (artist of current track)
         end tell
         """
-        guard let lines = capture("/usr/bin/osascript", ["-e", script], timeout: 3)?.components(separatedBy: "\n"), lines.count >= 5 else { return nil }
-        var track = NowPlaying(title: lines[3], artist: lines[4], playing: lines[0] == "playing")
+        guard let lines = capture("/usr/bin/osascript", ["-e", script], timeout: 3)?.components(separatedBy: "\n"), lines.count >= 6 else { return nil }
+        var track = NowPlaying(title: lines[4], artist: lines[5], playing: lines[0] == "playing")
         if let spot = Int(lines[1]), let total = Int(lines[2]), spot >= 0, total > 0 {
             track.position = min(spot, total); track.duration = total; track.at = Date().timeIntervalSince1970 * 1000
         }
+        if cover { track.art = coverID(lines[3]) }
         return track
     }
+
+    /// Fetches a cover the first time it is seen. Only from Spotify's own picture servers.
+    private func coverID(_ text: String) -> String? {
+        lock.lock(); let known = art; lock.unlock()
+        if let known, known.url == text { return known.data == nil ? nil : String(Store.hash(text).prefix(16)) }
+        guard let url = URL(string: text), url.scheme == "https", let host = url.host, host.hasSuffix(".scdn.co") || host.hasSuffix(".spotifycdn.com") else { return nil }
+        lock.lock(); art = (text, nil); lock.unlock()
+        URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 10)) { data, response, _ in
+            let good = (response as? HTTPURLResponse)?.statusCode == 200 && (data?.count ?? 0) < 2_000_000
+            self.lock.lock(); defer { self.lock.unlock() }
+            guard self.art?.url == text else { return }
+            // Forgetting a failure means the next look tries again.
+            self.art = good ? data.map { (text, $0) } : nil
+        }.resume()
+        return nil
+    }
+
+    func artwork() -> Data? { lock.lock(); defer { lock.unlock() }; return art?.data }
 
     /// Runs on the sampling queue, so a reading taken before the jump cannot land after it.
     func seek(to seconds: Int) throws {
@@ -400,8 +433,10 @@ final class DryMachine: Machine {
     private var state: Snapshot = {
         var s = Snapshot()
         s.volume = 40; s.cpu = 18; s.memory = 52; s.battery = 87
+        s.batteries = [Battery(name: "This Mac", level: 87), Battery(name: "AirPods left", level: 64), Battery(name: "AirPods right", level: 18), Battery(name: "AirPods case", level: 91)]
         s.now = NowPlaying(title: "Test Tone in A", artist: "The Oscillators", playing: true,
                            position: 102, duration: 246, at: Date().timeIntervalSince1970 * 1000)
+        s.now?.art = "test"
         return s
     }()
 
@@ -426,6 +461,7 @@ final class DryMachine: Machine {
     private func move(to seconds: Int) { state.now?.position = seconds; state.now?.at = Date().timeIntervalSince1970 * 1000 }
 
     func seek(to seconds: Int) throws { print("would seek to \(seconds)"); move(to: seconds) }
+    func artwork() -> Data? { Apps.icon(for: "Spotify") ?? Apps.icon(for: "Finder") }
     /// Reading an icon changes nothing, so a dry run shows the real ones.
     func icon(app: String) -> Data? { Apps.icon(for: app) }
     func setVolume(_ percent: Int) throws { print("would set volume \(percent)"); state.volume = percent }

@@ -5,7 +5,7 @@ const admin = location.hash.slice(1) || sessionStorage.getItem('oldhand.admin') 
 sessionStorage.setItem('oldhand.admin', admin);
 history.replaceState(null, '', location.pathname);
 
-const KINDS = { button: 'A button', clock: 'Clock', volume: 'Volume slider', nowPlaying: 'Now playing', timer: 'Timer', pomodoro: 'Focus timer with breaks', stats: 'Mac stats', weather: 'Weather' };
+const KINDS = { button: 'A button', clock: 'Clock', volume: 'Volume slider', nowPlaying: 'Now playing', player: 'Spotify player', battery: 'Batteries and AirPods', timer: 'Timer', pomodoro: 'Focus timer with breaks', stats: 'Mac stats', weather: 'Weather' };
 const ACTION_GROUPS = {
   Sound: { playPause: 'Play or pause', next: 'Next track', previous: 'Previous track', volumeUp: 'Volume up', volumeDown: 'Volume down', setVolume: 'Set volume to',
     muteToggle: 'Mute speakers', micToggle: 'Mute microphone', soundOutput: 'Switch sound output' },
@@ -44,11 +44,11 @@ const SUGGESTED = { playPause: 'play', next: 'next', previous: 'previous', volum
   setVolume: 'speaker', soundOutput: 'headphones', quitApp: 'app', openFolder: 'folder', hideOthers: 'hide', screenshotFile: 'camera', sleep: 'moon', brightnessUp: 'sun', brightnessDown: 'dim' };
 
 let board, revision, devices = [], pageIndex = 0, picked = null, dirty = false;
-const appIcons = {};
+const appIcons = {}, pictures = {};
 const iconApp = (t) => (['openApp', 'quitApp'].includes(t.action) ? t.value : ['keys', 'openURL'].includes(t.action) ? t.app : '') || '';
 function showIcon(element, t) {
-  if (t.icon !== 'app') { drawIcon(element, t.icon); return; }
-  const image = appIcons[iconApp(t)];
+  if (!['app', 'image'].includes(t.icon)) { drawIcon(element, t.icon); return; }
+  const image = t.icon === 'image' ? pictures[t.image] : appIcons[iconApp(t)];
   if (image) element.replaceChildren(el('img', { src: image, alt: '' })); else drawIcon(element, 'window');
 }
 let looking = null;
@@ -57,7 +57,9 @@ function findIcons() {
   clearTimeout(looking);
   looking = setTimeout(async () => {
     const names = new Set(board.pages.flatMap((p) => p.tiles).filter((t) => t.icon === 'app').map(iconApp).filter((name) => name && !(name in appIcons)));
-    if (!names.size) return;
+    const wanted = new Set(board.pages.flatMap((p) => p.tiles).filter((t) => t.icon === 'image' && t.image && !(t.image in pictures)).map((t) => t.image));
+    if (!names.size && !wanted.size) return;
+    await Promise.all([...wanted].map(async (image) => { try { pictures[image] = (await api('POST', '/api/admin/icon', { image })).image; } catch { pictures[image] = ''; } }));
     await Promise.all([...names].map(async (app) => { try { appIcons[app] = (await api('POST', '/api/admin/icon', { app })).image; } catch { appIcons[app] = ''; } }));
     draw();
   }, 300);
@@ -74,7 +76,7 @@ async function api(method, path, body) {
 }
 function el(tag, props = {}, ...children) { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; }
 function say(text) { $('#status').textContent = text; }
-function changed() { dirty = true; $('#save').disabled = false; say('Not saved yet'); draw(); }
+function changed() { for (const t of board.pages.flatMap((p) => p.tiles)) if (t.icon !== 'image') delete t.image; dirty = true; $('#save').disabled = false; say('Not saved yet'); draw(); }
 
 const fits = (t, x, y, w, h) => x >= 0 && y >= 0 && x + w <= page().cols && y + h <= page().rows &&
   !page().tiles.some((o) => o !== t && x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h);
@@ -122,6 +124,23 @@ $('#grid').ondrop = (e) => {
   t.x = x; t.y = y; picked = t.id; changed(); fill();
 };
 
+// Shrunk here, so the Mac only ever stores a small PNG and the original stays where it is.
+async function usePicture(t, file) {
+  try {
+    const source = await new Promise((done, fail) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = fail; r.readAsDataURL(file); });
+    const img = new Image(); img.src = source; await img.decode();
+    const w = img.naturalWidth || 512, h = img.naturalHeight || 512;
+    let png;
+    for (const most of [512, 384, 256]) {
+      const scale = Math.min(file.type === 'image/svg+xml' ? Infinity : 1, most / Math.max(w, h)), canvas = el('canvas', { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) });
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      png = canvas.toDataURL('image/png'); if (png.length < 900000) break;
+    }
+    const { image } = await api('POST', '/api/admin/image', { png: png.split(',')[1] });
+    pictures[image] = png; t.icon = 'image'; t.image = image; changed(); fill();
+  } catch (error) { say(error.message && !/decode/i.test(error.message) ? error.message : 'That file is not an image this browser can read.'); }
+}
+
 function add(x, y) {
   const t = { id: newID(), x, y, w: 1, h: 1, kind: 'button', label: 'Play', icon: 'play', action: 'playPause' };
   page().tiles.push(t); picked = t.id; changed(); fill();
@@ -131,10 +150,10 @@ function fill() {
   const t = tile(), form = $('#tile-form'), f = form.elements;
   form.hidden = !t; $('#hint').hidden = !!t;
   if (!t) return;
-  f.kind.value = t.kind; f.action.value = t.action || 'playPause'; f.label.value = t.label || ''; f.icon.value = t.icon || ''; f.w.value = t.w; f.h.value = t.h;
+  f.kind.value = t.kind; f.action.value = t.action || 'playPause'; f.label.value = t.label || ''; f.icon.value = t.icon || ''; f.file.value = ''; f.w.value = t.w; f.h.value = t.h;
   const button = t.kind === 'button', spec = VALUES[button ? t.action : t.kind], toPage = button && t.action === 'page';
   form.querySelectorAll('[data-for=action],[data-for=icon]').forEach((e) => { e.hidden = !button; });
-  form.querySelector('[data-for=label]').hidden = ['nowPlaying', 'stats'].includes(t.kind);
+  form.querySelector('[data-for=label]').hidden = ['nowPlaying', 'player', 'stats', 'battery'].includes(t.kind);
   f.iconSize.value = t.iconSize || '';
   const app = form.querySelector('[data-for=app]'); app.hidden = !(button && ['keys', 'openURL'].includes(t.action)); f.app.value = t.app || '';
   app.querySelector('span').textContent = t.action === 'openURL' ? 'Use the logo of this app (blank for none)' : 'In this app (blank for whichever is in front)';
@@ -148,6 +167,7 @@ function fill() {
 
 $('#tile-form').oninput = (e) => {
   const t = tile(), { name, value } = e.target; if (!t) return;
+  if (name === 'file') { if (e.target.files[0]) usePicture(t, e.target.files[0]); return; }
   if (name === 'action' && value.startsWith('meeting:')) {
     const [, service, what] = value.split(':'), { app, keys } = MEETINGS[service];
     Object.assign(t, { action: 'keys', value: keys[what], icon: what, label: `${service} ${MEETING_WORDS[what]}` });
@@ -170,6 +190,7 @@ $('#tile-form').oninput = (e) => {
   if (name === 'target') t.value = value; else if (value) t[name] = value; else delete t[name];
   if (name === 'kind') { delete t.value; delete t.icon; delete t.label; delete t.action; delete t.app; delete t.iconSize; if (value === 'button') { t.action = 'playPause'; t.icon = 'play'; t.label = 'Play'; } fill(); }
   if (name === 'action') { delete t.value; delete t.app; t.icon = SUGGESTED[value]; t.label = ACTIONS[value]; if (value === 'page') t.value = board.pages[0].id; fill(); }
+  if (name === 'kind') { const [w, h] = { player: [3, 2], battery: [2, 1] }[value] || [t.w, t.h]; if (fits(t, t.x, t.y, w, h)) { t.w = w; t.h = h; fill(); } }
   changed();
 };
 $('#tile-form').onsubmit = $('#page-form').onsubmit = (e) => { e.preventDefault(); save(); };

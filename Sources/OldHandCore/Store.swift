@@ -63,6 +63,25 @@ public final class Store {
         revision += 1
     }
 
+    private var images: URL { directory.appendingPathComponent("images") }
+
+    /// Named after its contents, so the same picture is only kept once.
+    public func saveImage(_ png: Data) throws -> String {
+        guard png.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) else { throw BoardError("That is not a picture Old Hand can use.") }
+        guard png.count <= 700_000 else { throw BoardError("That picture is too big.") }
+        let id = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
+        try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try png.write(to: images.appendingPathComponent(id + ".png"), options: .atomic)
+        return id
+    }
+
+    /// Checked before it goes anywhere near a path.
+    static func isImageID(_ id: String) -> Bool { id.utf8.count == 64 && id.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) } }
+
+    public func image(_ id: String) -> Data? {
+        Self.isImageID(id) ? try? Data(contentsOf: images.appendingPathComponent(id + ".png")) : nil
+    }
+
     /// Returns the token once. Only its hash is kept.
     public func addDevice(name: String) throws -> String {
         let token = Self.randomToken()
