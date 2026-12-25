@@ -1,63 +1,76 @@
 import AppKit
 import CoreGraphics
 
-/// Everything macOS wants a person to approve, for every button and widget Old Hand has.
+/// Everything macOS wants a person to approve, for every button and widget Old Hand has. Main thread only.
+///
+/// AEDeterminePermissionToAutomateTarget looks like the way to ask about other apps, but it can wait forever.
+/// Sending each app a harmless question makes macOS ask just the same, and that can only hold up its own process.
 enum Permissions {
-    /// Apps that buttons and widgets talk to. System Events is how dark mode is switched.
-    private static let automated = [("com.apple.systemevents", "Dark mode"), ("com.spotify.client", "Spotify")]
-    private static let queue = DispatchQueue(label: "oldhand.permissions")
-
-    /// Main thread only. The apps found to be off by the last check.
+    private static let automated = [("com.apple.systemevents", "System Events", "Dark mode"), ("com.spotify.client", "Spotify", "Spotify")]
     private static var refused: Set<String> = []
+    private static var watch: Timer?
 
-    /// What is known to be off. An app that is not open cannot be checked, so it is left out.
+    /// What is known to be off. Other apps only turn up here once they have been asked about.
     static func missing() -> [String] {
         var list: [String] = []
         if !AXIsProcessTrusted() { list.append("Accessibility") }
         if !CGPreflightScreenCaptureAccess() { list.append("Screen Recording") }
-        return list + automated.map(\.1).filter(refused.contains)
+        return list + automated.map(\.2).filter(refused.contains)
     }
 
-    /// macOS answers for other apps in its own time, and never on a blocked main thread, so each is asked on the side.
-    static func check(then done: @escaping () -> Void) {
-        for (id, name) in automated {
-            DispatchQueue.global().async {
-                let off = [errAEEventNotPermitted, errAEEventWouldRequireUserConsent].contains(Int(automation(id, ask: false)))
-                DispatchQueue.main.async {
-                    guard refused.contains(name) != off else { return }
-                    if off { refused.insert(name) } else { refused.remove(name) }
-                    done()
-                }
+    /// Accessibility and Screen Recording each need a switch in System Settings, so open one page, wait for the switch,
+    /// then open the next. The plain Allow prompts come along at the end.
+    static func askForAll(changed: @escaping () -> Void) {
+        watch?.invalidate()
+        var step = 0, waited = 0
+        func advance() {
+            if step == 0 {
+                step = 1
+                if !AXIsProcessTrusted() { MacMachine.askAccessibility(); open("Privacy_Accessibility"); return }
             }
+            if step == 1 {
+                guard AXIsProcessTrusted() else { return }
+                step = 2
+                if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess(); open("Privacy_ScreenCapture"); return }
+            }
+            if step == 2 {
+                guard CGPreflightScreenCaptureAccess() else { return }
+                step = 3
+                askApps(changed)
+                // Looking is what makes macOS ask. Screenshot to desktop saves here.
+                DispatchQueue.global().async { _ = try? FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/Desktop") }
+            }
+        }
+        advance()
+        changed()
+        watch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { timer in
+            waited += 1
+            if step < 3 { advance() }
+            changed()
+            if step == 3 || waited > 600 { timer.invalidate() }
         }
     }
 
-    private static func automation(_ id: String, ask: Bool) -> OSStatus {
-        let target = NSAppleEventDescriptor(bundleIdentifier: id)
-        guard let address = target.aeDesc else { return OSStatus(procNotFound) }
-        return AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, ask)
+    private static func open(_ page: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + page) { NSWorkspace.shared.open(url) }
     }
 
-    /// The plain Allow prompts come first, one after another. The two that need a switch in System Settings come last,
-    /// so that window is what is left on screen.
-    static func askForAll(then done: @escaping () -> Void) {
-        queue.async {
-            // This one has no window. The others are only asked about if they are open already.
-            if let events = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systemevents") {
-                let ready = DispatchSemaphore(value: 0)
-                let quietly = NSWorkspace.OpenConfiguration()
-                quietly.activates = false
-                NSWorkspace.shared.openApplication(at: events, configuration: quietly) { _, _ in ready.signal() }
-                _ = ready.wait(timeout: .now() + 5)
+    private static func askApps(_ changed: @escaping () -> Void) {
+        for (id, app, name) in automated {
+            // System Events has no window. Spotify is only asked if it is open already.
+            if name == "Spotify", NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty { continue }
+            let ask = Process()
+            ask.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            ask.arguments = ["-e", "tell application \"\(app)\" to get name"]
+            ask.standardOutput = FileHandle.nullDevice
+            ask.standardError = FileHandle.nullDevice
+            ask.terminationHandler = { done in
+                DispatchQueue.main.async {
+                    if done.terminationStatus == 0 { refused.remove(name) } else { refused.insert(name) }
+                    changed()
+                }
             }
-            for (id, _) in automated { _ = automation(id, ask: true) }
-            // Looking is what makes macOS ask. Screenshot to desktop saves here.
-            _ = try? FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/Desktop")
-            DispatchQueue.main.async {
-                if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
-                if !AXIsProcessTrusted() { MacMachine.askAccessibility() }
-                done()
-            }
+            try? ask.run()
         }
     }
 }

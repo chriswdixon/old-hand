@@ -92,11 +92,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Some buttons do nothing without these, so name what is off until it is allowed.
     private func refreshAllow() {
-        showMissing()
-        Permissions.check { [weak self] in self?.showMissing() }
-    }
-
-    private func showMissing() {
         guard let window = homeWindow, let stack = window.contentView else { return }
         let missing = Permissions.missing()
         if missing != lastMissing { lastMissing = missing; permissionLog.notice("not allowed yet: \(missing.joined(separator: ", "), privacy: .public)") }
