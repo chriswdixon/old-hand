@@ -5,13 +5,13 @@ const admin = location.hash.slice(1) || sessionStorage.getItem('oldhand.admin') 
 sessionStorage.setItem('oldhand.admin', admin);
 history.replaceState(null, '', location.pathname);
 
-const KINDS = { button: 'A button', clock: 'Clock', volume: 'Volume slider', nowPlaying: 'Now playing', player: 'Spotify player', battery: 'Batteries and AirPods', timer: 'Timer', pomodoro: 'Focus timer with breaks', stats: 'Mac stats', weather: 'Weather' };
+const KINDS = { button: 'A button', clock: 'Clock', volume: 'Volume slider', micLevel: 'Microphone level slider', nowPlaying: 'Now playing', player: 'Spotify player', battery: 'Batteries and AirPods', timer: 'Timer', pomodoro: 'Focus timer with breaks', stats: 'Mac stats', weather: 'Weather' };
 const ACTION_GROUPS = {
   Sound: { playPause: 'Play or pause', next: 'Next track', previous: 'Previous track', volumeUp: 'Volume up', volumeDown: 'Volume down', setVolume: 'Set volume to',
     muteToggle: 'Mute speakers', micToggle: 'Mute microphone', soundOutput: 'Switch sound output' },
   'Open and close': { openApp: 'Open an app', quitApp: 'Quit an app', openFolder: 'Open a folder', openURL: 'Open a link', shortcut: 'Run a Shortcut', page: 'Go to a page' },
   Keyboard: { keys: 'Press a shortcut', typeText: 'Type some text' },
-  'This Mac': { darkMode: 'Switch dark mode', keepAwake: 'Keep the Mac awake', lock: 'Lock the Mac', sleep: 'Put the Mac to sleep', displayOff: 'Turn the screen off',
+  'This Mac': { darkMode: 'Switch dark mode', focus: 'Focus (Do Not Disturb)', keepAwake: 'Keep the Mac awake', lock: 'Lock the Mac', sleep: 'Put the Mac to sleep', displayOff: 'Turn the screen off',
     brightnessUp: 'Screen brighter', brightnessDown: 'Screen dimmer', hideOthers: 'Hide other apps', screenshot: 'Snip to clipboard', screenshotFile: 'Screenshot to desktop' },
 };
 const ACTIONS = Object.assign({}, ...Object.values(ACTION_GROUPS));
@@ -40,7 +40,7 @@ const MEETINGS = {
   'Slack huddle': { app: 'com.tinyspeck.slackmacgap', keys: { mic: 'cmd+shift+space', leave: 'cmd+shift+h' } },
 };
 const MEETING_WORDS = { mic: 'mic', video: 'camera', share: 'share', hand: 'hand', leave: 'leave' };
-const SUGGESTED = { playPause: 'play', next: 'next', previous: 'previous', volumeUp: 'speaker', volumeDown: 'speaker', muteToggle: 'speaker', micToggle: 'mic', openApp: 'app', openURL: 'link', keys: 'key', typeText: 'text', shortcut: 'bolt', darkMode: 'moon', keepAwake: 'cup', lock: 'lock', displayOff: 'screen', screenshot: 'camera', page: 'folder',
+const SUGGESTED = { playPause: 'play', next: 'next', previous: 'previous', volumeUp: 'speaker', volumeDown: 'speaker', muteToggle: 'speaker', micToggle: 'mic', openApp: 'app', openURL: 'link', keys: 'key', typeText: 'text', shortcut: 'bolt', darkMode: 'moon', focus: 'moon', keepAwake: 'cup', lock: 'lock', displayOff: 'screen', screenshot: 'camera', page: 'folder',
   setVolume: 'speaker', soundOutput: 'headphones', quitApp: 'app', openFolder: 'folder', hideOthers: 'hide', screenshotFile: 'camera', sleep: 'moon', brightnessUp: 'sun', brightnessDown: 'dim' };
 
 let board, revision, devices = [], pageIndex = 0, picked = null, dirty = false;
@@ -190,7 +190,7 @@ $('#tile-form').oninput = (e) => {
   if (name === 'target') t.value = value; else if (value) t[name] = value; else delete t[name];
   if (name === 'kind') { delete t.value; delete t.icon; delete t.label; delete t.action; delete t.app; delete t.iconSize; if (value === 'button') { t.action = 'playPause'; t.icon = 'play'; t.label = 'Play'; } fill(); }
   if (name === 'action') { delete t.value; delete t.app; t.icon = SUGGESTED[value]; t.label = ACTIONS[value]; if (value === 'page') t.value = board.pages[0].id; fill(); }
-  if (name === 'kind') { const [w, h] = { player: [3, 2], battery: [2, 1] }[value] || [t.w, t.h]; if (fits(t, t.x, t.y, w, h)) { t.w = w; t.h = h; fill(); } }
+  if (name === 'kind') { const [w, h] = { player: [3, 2], battery: [2, 1], micLevel: [1, 2] }[value] || [t.w, t.h]; if (fits(t, t.x, t.y, w, h)) { t.w = w; t.h = h; fill(); } }
   changed();
 };
 $('#tile-form').onsubmit = $('#page-form').onsubmit = (e) => { e.preventDefault(); save(); };

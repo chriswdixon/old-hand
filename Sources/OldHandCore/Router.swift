@@ -28,6 +28,8 @@ public struct Snapshot: Codable {
     public var volume: Int?
     public var muted = false
     public var micMuted = false
+    /// 0 to 100. Nil when the microphone has no level to change.
+    public var micLevel: Int?
     public var awake = false
     public var now: NowPlaying?
     public var cpu: Int?
@@ -44,6 +46,7 @@ public struct Snapshot: Codable {
 public protocol Machine: AnyObject {
     func perform(_ action: ActionKind, value: String?, app: String?) throws
     func setVolume(_ percent: Int) throws
+    func setMicLevel(_ percent: Int) throws
     func seek(to seconds: Int) throws
     /// A PNG, or nil if there is no such app.
     func icon(app: String) -> Data?
@@ -204,6 +207,11 @@ public final class Router {
             struct Body: Decodable { let level: Int }
             guard let body = decode(Body.self, request), (0...100).contains(body.level) else { return .error(400, "Send a level from 0 to 100.") }
             return attempt { try machine.setVolume(body.level) }
+        case ("POST", "/api/mic"):
+            struct Body: Decodable { let level: Int }
+            guard let body = decode(Body.self, request), (0...100).contains(body.level) else { return .error(400, "Send a level from 0 to 100.") }
+            guard store.board.kinds.contains(.micLevel) else { return .error(404, "This board has no microphone slider.") }
+            return attempt { try machine.setMicLevel(body.level) }
         case ("POST", "/api/seek"):
             struct Body: Decodable { let position: Int }
             guard let body = decode(Body.self, request), (0...86_400).contains(body.position) else { return .error(400, "Send a position in seconds.") }

@@ -58,19 +58,18 @@ final class MacMachine: Machine {
         case .typeText: try type(value)
         case .shortcut: try run("/usr/bin/shortcuts", ["run", "--", value])
         case .darkMode:
+            if SystemCalls.switchDarkMode() { break }
             try run("/usr/bin/osascript", ["-e", "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode"])
         case .keepAwake: try toggleAwake()
-        case .lock: if !Self.lockScreen() { try press(KeyCombo("ctrl+cmd+q")) }
+        case .lock: if !SystemCalls.lockScreen() { try press(KeyCombo("ctrl+cmd+q")) }
         case .displayOff: try run("/usr/bin/pmset", ["displaysleepnow"])
-        case .screenshot: try run("/usr/sbin/screencapture", ["-i", "-c"])
-        case .screenshotFile:
-            let stamp = DateFormatter()
-            stamp.locale = Locale(identifier: "en_US_POSIX")
-            stamp.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-            try run("/usr/sbin/screencapture", ["-x", NSHomeDirectory() + "/Desktop/Old Hand \(stamp.string(from: Date())).png"])
+        // The Mac's own screenshot keys. Taking the picture here instead would need Screen Recording.
+        case .screenshot: try press(KeyCombo("ctrl+cmd+shift+4"))
+        case .screenshotFile: try press(KeyCombo("cmd+shift+3"))
         case .sleep: try run("/usr/bin/pmset", ["sleepnow"])
-        case .brightnessUp: try mediaKey(2)
-        case .brightnessDown: try mediaKey(3)
+        case .brightnessUp: if !SystemCalls.changeBrightness(by: 0.0625) { try mediaKey(2) }
+        case .brightnessDown: if !SystemCalls.changeBrightness(by: -0.0625) { try mediaKey(3) }
+        case .focus: try focusKey()
         case .page: break
         }
     }
@@ -90,6 +89,14 @@ final class MacMachine: Machine {
         if Audio.muted(.input) { return true }
         if let level = Audio.volume(.input) { return level == 0 }
         return false
+    }
+
+    /// Never turns a muted microphone on, and never mutes one: that is what the button is for.
+    func setMicLevel(_ percent: Int) throws {
+        guard Audio.device(.input) != nil else { throw BoardError("No microphone is connected.") }
+        let level = Float(max(1, percent)) / 100
+        if Audio.volume(.input) == 0 { micLevel = level; return }
+        try Audio.setVolume(level, .input)
     }
 
     private func toggleMic() throws {
@@ -145,14 +152,6 @@ final class MacMachine: Machine {
     func icon(app: String) -> Data? { Apps.icon(for: app) }
 
     // MARK: Keyboard
-
-    /// The call behind the Apple menu's Lock Screen. It is private, so it may vanish, but it needs no permission.
-    private static func lockScreen() -> Bool {
-        typealias Lock = @convention(c) () -> Int32
-        guard let library = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY),
-              let symbol = dlsym(library, "SACLockScreenImmediate") else { return false }
-        return unsafeBitCast(symbol, to: Lock.self)() == 0
-    }
 
     /// macOS shows its own prompt with a button to the right settings page. Once per launch is enough.
     static func askAccessibility() {
@@ -212,6 +211,18 @@ final class MacMachine: Machine {
         }
     }
 
+    /// The moon key on Apple keyboards. It only counts with fn, which is how the keyboard sends it.
+    private func focusKey() throws {
+        try requireAccessibility()
+        let source = CGEventSource(stateID: .hidSystemState)
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: 178, keyDown: down)
+            event?.flags = .maskSecondaryFn
+            event?.post(tap: .cghidEventTap)
+            usleep(40_000)
+        }
+    }
+
     private func press(_ combo: KeyCombo) throws {
         try requireAccessibility()
         var flags: CGEventFlags = []
@@ -255,6 +266,7 @@ final class MacMachine: Machine {
         result.volume = Audio.volume(.output).map { Int(($0 * 100).rounded()) }
         result.muted = Audio.muted(.output)
         result.micMuted = micMuted
+        result.micLevel = Audio.volume(.input).map { Int((($0 == 0 ? micLevel : $0) * 100).rounded()) }
         result.awake = awake != nil
         return result
     }
@@ -432,7 +444,7 @@ final class MacMachine: Machine {
 final class DryMachine: Machine {
     private var state: Snapshot = {
         var s = Snapshot()
-        s.volume = 40; s.cpu = 18; s.memory = 52; s.battery = 87
+        s.volume = 40; s.micLevel = 70; s.cpu = 18; s.memory = 52; s.battery = 87
         s.batteries = [Battery(name: "This Mac", level: 87), Battery(name: "AirPods left", level: 64), Battery(name: "AirPods right", level: 18), Battery(name: "AirPods case", level: 91)]
         s.now = NowPlaying(title: "Test Tone in A", artist: "The Oscillators", playing: true,
                            position: 102, duration: 246, at: Date().timeIntervalSince1970 * 1000)
@@ -464,6 +476,7 @@ final class DryMachine: Machine {
     func artwork() -> Data? { Apps.icon(for: "Spotify") ?? Apps.icon(for: "Finder") }
     /// Reading an icon changes nothing, so a dry run shows the real ones.
     func icon(app: String) -> Data? { Apps.icon(for: app) }
+    func setMicLevel(_ percent: Int) throws { print("would set mic \(percent)"); state.micLevel = max(1, percent) }
     func setVolume(_ percent: Int) throws { print("would set volume \(percent)"); state.volume = percent }
 
     func snapshot(for board: Board) -> Snapshot {

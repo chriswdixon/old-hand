@@ -13,10 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let statusLabel = NSTextField(labelWithString: "Starting")
     private var pairingWindow: NSWindow?
     private var homeWindow: NSWindow?
-    private lazy var allowButton = NSButton(title: "Allow Everything...", target: self, action: #selector(allowEverything))
+    private lazy var allowButton = NSButton(title: "Open the Switch...", target: self, action: #selector(askPermission))
     private let permissionLog = Logger(subsystem: "com.chriswdixon.oldhand", category: "permissions")
-    private var lastMissing: [String]?
-    private let missingLabel = NSTextField(labelWithString: "")
+    private var lastAllowed: Bool?
+    private let missingLabel = NSTextField(labelWithString: "One switch to turn on: Old Hand, under Accessibility.\nShortcuts, typing, screenshots and Focus need it.")
 
     init(options: Options, server: Server, router: Router, https: HTTPS) {
         self.https = https; self.options = options; self.server = server; self.router = router
@@ -59,7 +59,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let atLogin = event?.eventID == AEEventID(kAEOpenApplication)
             && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         if !atLogin { showHome() }
-        if options.allowAll { allowEverything() }
         if https.isEnabled { startHTTPS() }
     }
 
@@ -93,11 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Some buttons do nothing without these, so name what is off until it is allowed.
     private func refreshAllow() {
         guard let window = homeWindow, let stack = window.contentView else { return }
-        let missing = Permissions.missing()
-        if missing != lastMissing { lastMissing = missing; permissionLog.notice("not allowed yet: \(missing.joined(separator: ", "), privacy: .public)") }
-        missingLabel.stringValue = "Not allowed yet: " + missing.joined(separator: ", ")
-        missingLabel.isHidden = missing.isEmpty
-        allowButton.isHidden = missing.isEmpty
+        let allowed = Permissions.allowed
+        if allowed != lastAllowed { lastAllowed = allowed; permissionLog.notice("accessibility allowed: \(allowed, privacy: .public)") }
+        missingLabel.isHidden = allowed
+        allowButton.isHidden = allowed
         window.setContentSize(stack.fittingSize)
     }
 
@@ -182,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, "Edit Board...", #selector(edit))
         add(menu, "Use HTTPS", #selector(toggleHTTPS)).state = https.isEnabled ? .on : .off
         menu.addItem(.separator())
-        if !Permissions.missing().isEmpty { add(menu, "Allow Everything...", #selector(allowEverything)) }
+        if !Permissions.allowed { add(menu, "Allow Accessibility...", #selector(askPermission)) }
         if Bundle.main.bundleIdentifier != nil {
             add(menu, "Open at Login", #selector(toggleLogin)).state = SMAppService.mainApp.status == .enabled ? .on : .off
         }
@@ -233,8 +231,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.open(URL(string: "http://localhost:\(options.port)/edit#\(router.adminToken)")!)
     }
 
-    @objc private func allowEverything() {
-        Permissions.askForAll { [weak self] in self?.refreshAllow() }
+    @objc private func askPermission() {
+        Permissions.ask { [weak self] in self?.refreshAllow() }
     }
 
     @objc private func toggleLogin() {

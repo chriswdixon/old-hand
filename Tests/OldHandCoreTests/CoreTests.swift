@@ -11,6 +11,8 @@ final class FakeMachine: Machine {
     func seek(to seconds: Int) throws { sought.append(seconds) }
     func icon(app: String) -> Data? { app == "Safari" ? Data("png".utf8) : nil }
     func artwork() -> Data? { Data([0xFF, 0xD8, 1]) }
+    var mic = 0
+    func setMicLevel(_ percent: Int) throws { mic = percent }
     func setVolume(_ percent: Int) throws { volume = percent }
     func snapshot(for board: Board) -> Snapshot { Snapshot() }
 }
@@ -59,6 +61,19 @@ struct Rig {
         #expect(Battery.bluetooth(Data(json.utf8)) == [Battery(name: "AirPods left", level: 81), Battery(name: "AirPods right", level: 79),
                                                       Battery(name: "AirPods case", level: 40), Battery(name: "Magic Mouse", level: 55)])
         #expect(Battery.bluetooth(Data("nonsense".utf8)).isEmpty)
+    }
+    @Test func microphoneLevelNeedsItsSlider() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        #expect(rig.send("POST", "/api/mic", #"{"level":40}"#, headers: headers).status == 404)
+        var board = rig.store.board
+        board.pages[0].tiles[0] = Tile("m", 0, 0, 1, 2, .micLevel)
+        board.pages[0].tiles.append(Tile("f", 1, 0, 1, 1, label: "Focus", icon: "moon", action: .focus))
+        try rig.store.save(board)
+        #expect(rig.send("POST", "/api/mic", #"{"level":40}"#).status == 401)
+        #expect(rig.send("POST", "/api/mic", #"{"level":101}"#, headers: headers).status == 400)
+        #expect(rig.send("POST", "/api/mic", #"{"level":40}"#, headers: headers).status == 200 && rig.machine.mic == 40)
+        #expect(rig.send("POST", "/api/press", #"{"tile":"f"}"#, headers: headers).status == 200)
+        #expect(rig.machine.performed.last?.0 == .focus)
     }
     @Test func playerOnlyPlaysAndSkips() throws {
         let rig = try Rig(), headers = try rig.paired()

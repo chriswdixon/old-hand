@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TileKind: String, Codable, CaseIterable {
-    case button, clock, volume, nowPlaying, player, timer, pomodoro, stats, battery, weather
+    case button, clock, volume, micLevel, nowPlaying, player, timer, pomodoro, stats, battery, weather
 }
 
 public enum ActionKind: String, Codable, CaseIterable {
@@ -10,7 +10,7 @@ public enum ActionKind: String, Codable, CaseIterable {
     case openApp, openURL, keys, typeText, shortcut
     case setVolume, soundOutput
     case quitApp, openFolder, hideOthers
-    case darkMode, keepAwake, lock, displayOff, screenshot
+    case darkMode, focus, keepAwake, lock, displayOff, screenshot
     case screenshotFile, sleep, brightnessUp, brightnessDown
     case page
 
@@ -187,7 +187,7 @@ public struct Board: Codable, Equatable {
             guard numbers ? Board.coordinates(value) != nil : value.trimmingCharacters(in: .whitespaces).count > 1, value.count <= 200 else {
                 throw BoardError("\"\(name)\" needs a place, like Chicago, IL.")
             }
-        case .volume, .nowPlaying, .player, .stats, .battery: break
+        case .volume, .micLevel, .nowPlaying, .player, .stats, .battery: break
         }
     }
 

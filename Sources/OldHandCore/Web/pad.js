@@ -213,6 +213,34 @@
     setText(sub, n ? n.artist + (n.playing ? '' : ' (paused)') : 'Start something in Spotify');
   }
 
+  /* A tall slider: drag anywhere on it. */
+  function levelSlider(tile, el, title, path, read) {
+    var fill = make('div', 'fill', el), level = make('div', 'level', el), dragging = false, sent = 0, wanted = 0, waiting = null;
+    make('span', 'name', el, tile.label || title);
+    el.setAttribute('role', 'slider'); el.setAttribute('tabindex', '0');
+    el.setAttribute('aria-label', tile.label || title); el.setAttribute('aria-valuemin', '0'); el.setAttribute('aria-valuemax', '100');
+    function show(value) {
+      fill.style.height = value + '%'; setText(level, String(value)); el.setAttribute('aria-valuenow', String(value));
+    }
+    function push() { waiting = null; sent = Date.now(); call('POST', path, { level: wanted }, function (problem) { if (problem) { toast(problem); } }); }
+    function want(value) {
+      wanted = Math.max(0, Math.min(100, Math.round(value))); show(wanted);
+      if (!waiting) { waiting = setTimeout(push, Math.max(0, 120 - (Date.now() - sent))); }
+    }
+    function at(y) { var box = el.getBoundingClientRect(); want((box.bottom - y) / box.height * 100); }
+    onDrag(el, function (point) { dragging = true; at(point.clientY); }, function () { dragging = false; sent = Date.now(); });
+    el.addEventListener('keydown', function (e) {
+      var step = { 38: 5, 39: 5, 40: -5, 37: -5 }[e.keyCode];
+      if (step) { e.preventDefault(); want((parseInt(level.textContent, 10) || 0) + step); }
+    }, false);
+    return function () {
+      /* Do not yank the slider back to an old reading right after a drag. */
+      if (dragging || waiting || Date.now() - sent < 1200) { return; }
+      var now = read(state.machine);
+      if (typeof now.level === 'number') { show(now.level); if (now.off) { setText(level, now.off); } } else { setText(level, 'Fixed'); }
+    };
+  }
+
   /* Tiles */
   var build = {
     button: function (tile, el) {
@@ -300,30 +328,10 @@
       };
     },
     volume: function (tile, el) {
-      var fill = make('div', 'fill', el), level = make('div', 'level', el), dragging = false, sent = 0, wanted = 0, waiting = null;
-      make('span', 'name', el, tile.label || 'Volume');
-      el.setAttribute('role', 'slider'); el.setAttribute('tabindex', '0');
-      el.setAttribute('aria-label', tile.label || 'Volume'); el.setAttribute('aria-valuemin', '0'); el.setAttribute('aria-valuemax', '100');
-      function show(value) {
-        fill.style.height = value + '%'; setText(level, String(value)); el.setAttribute('aria-valuenow', String(value));
-      }
-      function push() { waiting = null; sent = Date.now(); call('POST', '/api/volume', { level: wanted }, function (problem) { if (problem) { toast(problem); } }); }
-      function want(value) {
-        wanted = Math.max(0, Math.min(100, Math.round(value))); show(wanted);
-        if (!waiting) { waiting = setTimeout(push, Math.max(0, 120 - (Date.now() - sent))); }
-      }
-      function at(y) { var box = el.getBoundingClientRect(); want((box.bottom - y) / box.height * 100); }
-      onDrag(el, function (point) { dragging = true; at(point.clientY); }, function () { dragging = false; sent = Date.now(); });
-      el.addEventListener('keydown', function (e) {
-        var step = { 38: 5, 39: 5, 40: -5, 37: -5 }[e.keyCode];
-        if (step) { e.preventDefault(); want((parseInt(level.textContent, 10) || 0) + step); }
-      }, false);
-      return function () {
-        /* Do not yank the slider back to an old reading right after a drag. */
-        if (dragging || waiting || Date.now() - sent < 1200) { return; }
-        var v = state.machine.volume;
-        if (typeof v === 'number') { show(v); if (state.machine.muted) { setText(level, 'Muted'); } } else { setText(level, 'Fixed'); }
-      };
+      return levelSlider(tile, el, 'Volume', '/api/volume', function (m) { return { level: m.volume, off: m.muted && 'Muted' }; });
+    },
+    micLevel: function (tile, el) {
+      return levelSlider(tile, el, 'Mic level', '/api/mic', function (m) { return { level: m.micLevel, off: m.micMuted && 'Mic off' }; });
     },
     stats: function (tile, el) {
       var middle = make('div', 'middle', el), rows = {};

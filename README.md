@@ -57,6 +57,10 @@ Swipe left or right to change page, or tap its name at the bottom.
 
 **Spotify player.** Cover art, a track bar, and back, play and skip in one tile. Give it at least 3 by 2.
 
+**Microphone level.** The slider changes how loud you are, and never turns a muted microphone back on.
+
+**Focus.** Switches Do Not Disturb, like the moon key on an Apple keyboard. macOS does not tell other apps whether it is on, so the button does not light up.
+
 **Batteries.** Your Mac, plus AirPods (each ear and the case) and other Bluetooth devices while they are connected.
 
 **Big logos.** Set a button's Icon size to **Whole button** to fill it with its icon and drop the label.
@@ -88,12 +92,9 @@ On macOS 13 and 14, the certificate's key is also kept in your login keychain, a
 
 ## Permissions
 
-Click **Allow Everything...** in the Old Hand window to get these over with in one go. Otherwise macOS asks when a button or widget first needs one.
+Old Hand needs one switch: **Accessibility**, for keyboard shortcuts, typing, screenshots and Focus. Click **Open the Switch...** in its window and turn Old Hand on. Everything else works without it.
 
-- **Accessibility**: brightness, keyboard shortcuts and typing. Locking does not need it.
-- **Automation**: play, skip and now playing in Spotify, and dark mode.
-- **Screen Recording**: the snip and screenshot buttons.
-- **Desktop folder**: Screenshot to desktop saves there.
+If you use Spotify, macOS also asks once whether Old Hand may control it.
 
 An unsigned local build gets a new identity each time you rebuild, so macOS forgets its permissions. If Old Hand is already switched on in the list but still asks, remove it with the minus button and allow it again. To avoid that, run `scripts/make-signing-cert.sh` once. It adds a self-signed certificate to your login keychain, and later builds use it. If you have your own, build with `SIGN_ID="Your Identity" scripts/build-app.sh`.
 
