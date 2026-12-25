@@ -278,9 +278,9 @@
     weather: function (tile, el) {
       var middle = make('div', 'middle', el), figure = make('div', 'figure', middle), sub = make('div', 'sub', middle);
       return function () {
-        var w = state.machine.weather[tile.id];
+        var w = state.machine.weather[tile.id], problem = state.machine.weatherProblems[tile.id], name = tile.label || (w && w.place);
         setText(figure, w ? Math.round(w.temperature) + '\u00b0' + w.unit : '...');
-        setText(sub, (tile.label ? tile.label + ', ' : '') + (w ? sky(w.code) : 'waiting'));
+        setText(sub, problem || (name ? name + ', ' : '') + (w ? sky(w.code) : 'waiting'));
       };
     },
     timer: function (tile, el) { return countdown(tile, el, [[parseInt(tile.value, 10) || 5, tile.label || 'Timer']]); },

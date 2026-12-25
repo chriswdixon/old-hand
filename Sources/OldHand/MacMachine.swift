@@ -1,4 +1,5 @@
 import AppKit
+import CoreLocation
 import IOKit.pwr_mgt
 import OldHandCore
 
@@ -12,6 +13,7 @@ final class MacMachine: Machine {
     private var lastSample = Date.distantPast
     private var sampleRunning = false
     private var weatherFetched: [String: Date] = [:]
+    private var places: [String: Place] = [:]
     private let stats = Stats()
     /// The app behind cached.now. Guarded by the lock.
     private var player: String?
@@ -239,7 +241,7 @@ final class MacMachine: Machine {
     /// Only looks at what the board shows, and only while a pad is asking.
     private func sample(_ board: Board) {
         var next = Snapshot()
-        lock.lock(); next.weather = cached.weather; lock.unlock()
+        lock.lock(); next.weather = cached.weather; next.weatherProblems = cached.weatherProblems; lock.unlock()
         let kinds = board.kinds
         if kinds.contains(.stats) {
             next.cpu = stats.cpu(); next.memory = stats.memory(); next.battery = stats.battery()
@@ -249,6 +251,7 @@ final class MacMachine: Machine {
         lock.lock()
         player = playing?.player
         next.weather = cached.weather
+        next.weatherProblems = cached.weatherProblems
         cached = next
         sampleRunning = false
         lock.unlock()
@@ -318,30 +321,69 @@ final class MacMachine: Machine {
 
     /// The one thing that leaves the local network, and only if the board has a weather tile.
     private func refreshWeather(_ board: Board) {
-        let fahrenheit = Locale.current.measurementSystem == .us
         for tile in board.pages.flatMap(\.tiles) where tile.kind == .weather {
-            guard let value = tile.value, let (lat, lon) = Board.coordinates(value) else { continue }
+            guard let value = tile.value else { continue }
             let key = tile.id + "|" + value
             guard Date().timeIntervalSince(weatherFetched[key] ?? .distantPast) > 900 else { continue }
+            // A tile that now names somewhere else must not go on showing the old town.
+            if weatherFetched[key] == nil { setWeather(nil, problem: nil, tile.id) }
+            weatherFetched = weatherFetched.filter { !$0.key.hasPrefix(tile.id + "|") }
             weatherFetched[key] = Date()
-            let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,weather_code&temperature_unit=\(fahrenheit ? "fahrenheit" : "celsius")")!
-            URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-                struct Reply: Decodable {
-                    struct Current: Decodable { let temperature_2m: Double; let weather_code: Int }
-                    let current: Current
-                }
-                guard let self else { return }
-                guard let data, let reply = try? JSONDecoder().decode(Reply.self, from: data) else {
-                    // Try again in a minute, not in fifteen.
-                    self.sampling.async { self.weatherFetched[key] = Date().addingTimeInterval(-840) }
-                    return
-                }
-                self.lock.lock()
-                self.cached.weather[tile.id] = Weather(temperature: reply.current.temperature_2m, code: reply.current.weather_code,
-                                                       unit: fahrenheit ? "F" : "C")
-                self.lock.unlock()
-            }.resume()
+            locate(value) { place, problem in
+                // The tile may have moved on while this was being looked up.
+                guard self.weatherFetched[key] != nil else { return }
+                guard let place else { self.retryWeather(key); self.setWeather(nil, problem: problem, tile.id); return }
+                self.fetchWeather(place, key: key, tile: tile.id)
+            }
         }
+    }
+
+    private struct Place { let latitude: Double, longitude: Double, name: String? }
+
+    /// Coordinates as they are, or a place name by way of Apple. Answers on the sampling queue.
+    private func locate(_ value: String, then done: @escaping (Place?, String?) -> Void) {
+        if let (latitude, longitude) = Board.coordinates(value) { return done(Place(latitude: latitude, longitude: longitude, name: nil), nil) }
+        if let known = places[value] { return done(known, nil) }
+        CLGeocoder().geocodeAddressString(value) { found, error in
+            self.sampling.async {
+                if let hit = found?.first, let spot = hit.location?.coordinate {
+                    let place = Place(latitude: spot.latitude, longitude: spot.longitude, name: hit.locality ?? hit.name)
+                    self.places[value] = place
+                    done(place, nil)
+                } else {
+                    done(nil, (error as? CLError)?.code == .geocodeFoundNoResult ? "No place called \(value)" : nil)
+                }
+            }
+        }
+    }
+
+    /// Again in a minute, not in fifteen.
+    private func retryWeather(_ key: String) { weatherFetched[key] = Date().addingTimeInterval(-840) }
+
+    private func setWeather(_ weather: Weather?, problem: String?, _ tile: String) {
+        lock.lock()
+        cached.weather[tile] = weather
+        cached.weatherProblems[tile] = problem
+        lock.unlock()
+    }
+
+    private func fetchWeather(_ place: Place, key: String, tile: String) {
+        let fahrenheit = Locale.current.measurementSystem == .us
+        let url = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(place.latitude)&longitude=\(place.longitude)&current=temperature_2m,weather_code&temperature_unit=\(fahrenheit ? "fahrenheit" : "celsius")")!
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            struct Reply: Decodable {
+                struct Current: Decodable { let temperature_2m: Double; let weather_code: Int }
+                let current: Current
+            }
+            guard let self else { return }
+            let reply = data.flatMap { try? JSONDecoder().decode(Reply.self, from: $0) }
+            self.sampling.async {
+                guard self.weatherFetched[key] != nil else { return }
+                guard let reply else { self.retryWeather(key); return }
+                self.setWeather(Weather(temperature: reply.current.temperature_2m, code: reply.current.weather_code,
+                                        unit: fahrenheit ? "F" : "C", place: place.name), problem: nil, tile)
+            }
+        }.resume()
     }
 }
 
@@ -382,7 +424,7 @@ final class DryMachine: Machine {
 
     func snapshot(for board: Board) -> Snapshot {
         var s = state
-        for tile in board.pages.flatMap(\.tiles) where tile.kind == .weather { s.weather[tile.id] = Weather(temperature: 21, code: 2, unit: "C") }
+        for tile in board.pages.flatMap(\.tiles) where tile.kind == .weather { s.weather[tile.id] = Weather(temperature: 21, code: 2, unit: "C", place: "Testville") }
         return s
     }
 }

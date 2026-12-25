@@ -14,8 +14,10 @@ public struct NowPlaying: Codable, Equatable {
 
 public struct Weather: Codable, Equatable {
     public var temperature: Double, code: Int, unit: String
-    public init(temperature: Double, code: Int, unit: String) {
-        self.temperature = temperature; self.code = code; self.unit = unit
+    /// The town the lookup settled on. Nil for coordinates.
+    public var place: String?
+    public init(temperature: Double, code: Int, unit: String, place: String? = nil) {
+        self.temperature = temperature; self.code = code; self.unit = unit; self.place = place
     }
 }
 
@@ -30,6 +32,8 @@ public struct Snapshot: Codable {
     public var memory: Int?
     public var battery: Int?
     public var weather: [String: Weather] = [:]
+    /// Why a weather tile has nothing to show, by tile id.
+    public var weatherProblems: [String: String] = [:]
     public init() {}
 }
 

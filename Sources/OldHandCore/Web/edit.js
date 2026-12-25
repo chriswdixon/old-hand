@@ -30,7 +30,7 @@ const VALUES = {
   quitApp: ['App name', 'Safari'], openFolder: ['Folder', '~/Downloads'],
   openApp: ['App name', 'Safari'], openURL: ['Link', 'https://example.com'], keys: ['Shortcut', 'cmd+shift+4'], typeText: ['Text to type', ''],
   shortcut: ['Shortcut name', 'As named in the Shortcuts app'], page: ['Page', ''], clock: ['Time zone (blank for this Mac)', 'Europe/Paris'],
-  timer: ['Minutes', '5'], pomodoro: ['Minutes of focus', '25'], weather: ['Latitude, longitude', '41.88,-87.63'],
+  timer: ['Minutes', '5'], pomodoro: ['Minutes of focus', '25'], weather: ['City, state', 'Chicago, IL'],
 };
 // Each vendor's own Mac defaults. Meet lives in a browser tab, so there is no app to bring forward.
 const MEETINGS = {

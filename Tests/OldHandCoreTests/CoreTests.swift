@@ -278,6 +278,10 @@ struct Rig {
             for value in bad { #expect(throws: BoardError.self, "\(action) \(value)") { try board(action, value).validate() } }
         }
         try board(.soundOutput, nil).validate()
+        for (value, fine) in [("Chicago, IL", true), ("60614", true), ("41.88,-87.63", true), ("91,0", false), ("", false), (" ", false)] {
+            let weather = Board(theme: "bench", pages: [Page(id: "p", name: "P", cols: 1, rows: 1, tiles: [Tile("w", 0, 0, 1, 1, .weather, value: value)])])
+            if fine { try weather.validate() } else { #expect(throws: BoardError.self, "\(value)") { try weather.validate() } }
+        }
         try board(.sleep, nil).validate()
     }
 

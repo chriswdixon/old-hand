@@ -27,6 +27,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSLocalNetworkUsageDescription</key><string>Old Hand serves your board to the tablets you pair on this network.</string>
 </dict></plist>
 PLIST
-# Set SIGN_ID to a signing identity to keep macOS permissions across rebuilds.
+# A steady identity keeps macOS permissions across rebuilds. SIGN_ID wins, then the one from make-signing-cert.sh.
+if [ -z "${SIGN_ID:-}" ]; then
+  SIGN_ID="$(security find-identity -p codesigning 2>/dev/null | awk '/"Old Hand Local Signing"/{print $2; exit}')" || true
+fi
 codesign --force --options runtime --entitlements scripts/entitlements.plist --sign "${SIGN_ID:--}" "$APP"
 echo "Built $APP"

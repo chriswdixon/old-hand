@@ -43,6 +43,8 @@ Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and sa
 | Dark mode, keep awake, lock, sleep, screen off, brightness, hide other apps, screenshots | CPU, memory and battery |
 | Go to another page | Weather |
 
+**Weather.** Type a place the way you would say it: `Chicago, IL`, `Paris, France` or a ZIP code. Coordinates like `41.88,-87.63` work too.
+
 Swipe left or right to change page, or tap its name at the bottom.
 
 **App icons.** Type `app` in a tile's Icon box to use the icon of the app it opens or controls. New "Open an app" tiles do this already.
@@ -80,7 +82,7 @@ macOS asks for these only when a button or widget needs them.
 - **Automation**: now playing, moving through a track, and dark mode.
 - **Screen Recording**: the snip and screenshot buttons.
 
-An unsigned local build gets a new identity each time you rebuild, so macOS forgets its permissions. If Old Hand is already switched on in the list but still asks, remove it with the minus button and allow it again. If you have a signing certificate, build with `SIGN_ID="Your Identity" scripts/build-app.sh` to avoid that.
+An unsigned local build gets a new identity each time you rebuild, so macOS forgets its permissions. If Old Hand is already switched on in the list but still asks, remove it with the minus button and allow it again. To avoid that, run `scripts/make-signing-cert.sh` once. It adds a self-signed certificate to your login keychain, and later builds use it. If you have your own, build with `SIGN_ID="Your Identity" scripts/build-app.sh`.
 
 ## Which devices work
 
@@ -96,7 +98,7 @@ The pad page is written in ES5 with no CSS grid or custom properties, aiming at 
 - With HTTPS on, tablets cannot fall back to HTTP. If HTTPS fails to start, they are refused.
 - Do not put passwords in "Type some text" tiles. They are saved as plain text on your Mac.
 
-The only request that leaves your network is for weather, to [Open-Meteo](https://open-meteo.com), and only if you add a weather tile. It sends the coordinates you typed.
+Only weather leaves your network, and only if you add a weather tile. [Open-Meteo](https://open-meteo.com) gets the coordinates of the place. If you typed a name instead of coordinates, Apple is asked where it is each time Old Hand starts.
 
 ## Develop
 

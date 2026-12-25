@@ -148,7 +148,11 @@ public struct Board: Codable, Equatable {
                 guard let minutes = Int(value), (1...600).contains(minutes) else { throw BoardError("\"\(name)\" needs 1 to 600 minutes.") }
             }
         case .weather:
-            guard Board.coordinates(value) != nil else { throw BoardError("\"\(name)\" needs a latitude and longitude, like 41.88,-87.63.") }
+            // Numbers have to be a real spot. Anything with letters, or a postal code, is looked up when the weather is.
+            let numbers = value.contains(",") && !value.contains(where: \.isLetter)
+            guard numbers ? Board.coordinates(value) != nil : value.trimmingCharacters(in: .whitespaces).count > 1, value.count <= 200 else {
+                throw BoardError("\"\(name)\" needs a place, like Chicago, IL.")
+            }
         case .volume, .nowPlaying, .stats: break
         }
     }
