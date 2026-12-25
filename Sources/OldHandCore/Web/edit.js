@@ -5,7 +5,7 @@ const admin = location.hash.slice(1) || sessionStorage.getItem('oldhand.admin') 
 sessionStorage.setItem('oldhand.admin', admin);
 history.replaceState(null, '', location.pathname);
 
-const KINDS = { button: 'A button', clock: 'Clock', volume: 'Volume slider', micLevel: 'Microphone level slider', nowPlaying: 'Now playing', player: 'Spotify player', battery: 'Batteries and AirPods', timer: 'Timer', pomodoro: 'Focus timer with breaks', stats: 'Mac stats', weather: 'Weather' };
+const KINDS = { button: 'A button', clock: 'Clock', volume: 'Volume slider', micLevel: 'Microphone level slider', micMeter: 'Live microphone meter', nowPlaying: 'Now playing', player: 'Spotify player', battery: 'Batteries and AirPods', timer: 'Timer', pomodoro: 'Focus timer with breaks', stats: 'Mac stats', weather: 'Weather' };
 const ACTION_GROUPS = {
   Sound: { playPause: 'Play or pause', next: 'Next track', previous: 'Previous track', volumeUp: 'Volume up', volumeDown: 'Volume down', setVolume: 'Set volume to',
     muteToggle: 'Mute speakers', micToggle: 'Mute microphone', soundOutput: 'Switch sound output' },
@@ -157,6 +157,11 @@ function fill() {
   f.iconSize.value = t.iconSize || '';
   const app = form.querySelector('[data-for=app]'); app.hidden = !(button && ['keys', 'openURL'].includes(t.action)); f.app.value = t.app || '';
   app.querySelector('span').textContent = t.action === 'openURL' ? 'Use the logo of this app (blank for none)' : 'In this app (blank for whichever is in front)';
+  const can = button && t.action !== 'page', offSpec = VALUES[t.offAction];
+  form.querySelector('[data-for=onoff]').hidden = !can; f.onoff.checked = !!t.offAction;
+  $('#off').hidden = !(can && t.offAction); f.offAction.value = t.offAction || 'playPause'; f.offValue.value = t.offValue || ''; f.offApp.value = t.offApp || '';
+  f.offValue.parentNode.hidden = !offSpec; f.offApp.parentNode.hidden = t.offAction !== 'keys';
+  if (offSpec) { f.offValue.previousElementSibling.textContent = offSpec[0]; f.offValue.placeholder = offSpec[1]; }
   const value = form.querySelector('[data-for=value]'); value.hidden = !spec;
   if (spec) {
     value.querySelector('span').textContent = spec[0]; f.value.placeholder = spec[1]; f.value.value = t.value || '';
@@ -165,9 +170,12 @@ function fill() {
   }
 }
 
+function noOff(t) { delete t.offAction; delete t.offValue; delete t.offApp; }
 $('#tile-form').oninput = (e) => {
   const t = tile(), { name, value } = e.target; if (!t) return;
   if (name === 'file') { if (e.target.files[0]) usePicture(t, e.target.files[0]); return; }
+  // Both presses start out the same, which is right for anything that uses one shortcut to go on and off.
+  if (name === 'onoff') { if (e.target.checked) { t.offAction = t.action; if (t.value) t.offValue = t.value; if (t.app) t.offApp = t.app; } else noOff(t); fill(); changed(); return; }
   if (name === 'action' && value.startsWith('meeting:')) {
     const [, service, what] = value.split(':'), { app, keys } = MEETINGS[service];
     Object.assign(t, { action: 'keys', value: keys[what], icon: what, label: `${service} ${MEETING_WORDS[what]}` });
@@ -188,6 +196,8 @@ $('#tile-form').oninput = (e) => {
   // Naming an app for a link is asking for its logo.
   if (name === 'app' && t.action === 'openURL') { t.icon = value ? 'app' : SUGGESTED.openURL; $('#tile-form').elements.icon.value = t.icon; }
   if (name === 'target') t.value = value; else if (value) t[name] = value; else delete t[name];
+  if (name === 'offAction') { delete t.offValue; delete t.offApp; fill(); }
+  if (name === 'kind' || (name === 'action' && value === 'page')) noOff(t);
   if (name === 'kind') { delete t.value; delete t.icon; delete t.label; delete t.action; delete t.app; delete t.iconSize; if (value === 'button') { t.action = 'playPause'; t.icon = 'play'; t.label = 'Play'; } fill(); }
   if (name === 'action') { delete t.value; delete t.app; t.icon = SUGGESTED[value]; t.label = ACTIONS[value]; if (value === 'page') t.value = board.pages[0].id; fill(); }
   if (name === 'kind') { const [w, h] = { player: [3, 2], battery: [2, 1], micLevel: [1, 2] }[value] || [t.w, t.h]; if (fits(t, t.x, t.y, w, h)) { t.w = w; t.h = h; fill(); } }
@@ -244,6 +254,7 @@ function drawDevices() {
       ...Object.entries(ACTION_GROUPS).map(([group, actions]) => el('optgroup', { label: group }, ...Object.entries(actions).map(([k, v]) => new Option(v, k)))),
       ...Object.entries(PRESETS).map(([group, { items }]) => el('optgroup', { label: group }, ...items.map(([label], i) => new Option(label, `preset:${group}:${i}`)))),
       ...Object.entries(MEETINGS).map(([service, { keys }]) => el('optgroup', { label: service }, ...Object.keys(keys).map((what) => new Option(MEETING_WORDS[what][0].toUpperCase() + MEETING_WORDS[what].slice(1), `meeting:${service}:${what}`)))));
+    f.offAction.replaceChildren(...Object.entries(ACTIONS).filter(([k]) => k !== 'page').map(([k, v]) => new Option(v, k)));
     $('#icons').replaceChildren(...Object.keys(ICONS).map((name) => { const b = el('button', { type: 'button', title: name, onclick() { tile().icon = name; changed(); fill(); } }); b.setAttribute('aria-label', name); drawIcon(b, name); return b; }));
     $('#app').hidden = false; draw(); drawDevices();
   } catch (error) { $('#fatal').textContent = error.message; $('#fatal').hidden = false; }

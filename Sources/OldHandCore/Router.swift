@@ -47,6 +47,8 @@ public protocol Machine: AnyObject {
     func perform(_ action: ActionKind, value: String?, app: String?) throws
     func setVolume(_ percent: Int) throws
     func setMicLevel(_ percent: Int) throws
+    /// How loud the microphone is right now, 0 to 100.
+    func meter() throws -> Int
     func seek(to seconds: Int) throws
     /// A PNG, or nil if there is no such app.
     func icon(app: String) -> Data?
@@ -60,6 +62,8 @@ public final class Router {
     public let pairing: Pairing
     public let adminToken = Store.randomToken()
     private let machine: Machine
+    /// The on/off buttons that are on. The Mac keeps this, so every pad agrees.
+    private var on: Set<String> = []
     private let web: URL
     public var onPaired: ((String) -> Void)?
 
@@ -180,14 +184,19 @@ public final class Router {
         let time: Double
         /// Seconds from UTC for each clock tile. Old Safari has no time zone data of its own.
         let clocks: [String: Int]
+        let on: [String]
         let machine: Snapshot
+    }
+
+    private func isOn() -> [String] {
+        on.filter { store.board.tile($0)?.offAction != nil }.sorted()
     }
 
     private func pad(_ request: Request) -> Response {
         switch (request.method, request.path) {
         case ("GET", "/api/board"):
-            struct Body: Encodable { let revision: Int; let board: Board }
-            return .json(Body(revision: store.revision, board: store.board.redacted()))
+            struct Body: Encodable { let revision: Int; let board: Board; let themes: [String] }
+            return .json(Body(revision: store.revision, board: store.board.redacted(), themes: Board.themes))
         case ("GET", "/api/state"):
             let date = Date()
             var clocks: [String: Int] = [:]
@@ -196,7 +205,7 @@ public final class Router {
                 clocks[tile.id] = zone.secondsFromGMT(for: date)
             }
             return .json(State(revision: store.revision, time: date.timeIntervalSince1970 * 1000,
-                               clocks: clocks, machine: machine.snapshot(for: store.board)))
+                               clocks: clocks, on: isOn(), machine: machine.snapshot(for: store.board)))
         case ("POST", "/api/press"):
             struct Body: Decodable { let tile: String }
             guard let body = decode(Body.self, request), let tile = store.board.tile(body.tile) else { return .error(404, "That button is gone.") }
@@ -204,7 +213,12 @@ public final class Router {
             guard let action = tile.action, tile.kind == .button, action != .page else {
                 return .error(404, "That button is gone.")
             }
-            return attempt { try machine.perform(action, value: tile.value, app: tile.app) }
+            guard let off = tile.offAction else { return attempt { try machine.perform(action, value: tile.value, app: tile.app) } }
+            let wasOn = isOn().contains(tile.id)
+            return attempt {
+                if wasOn { try machine.perform(off, value: tile.offValue, app: tile.offApp) } else { try machine.perform(action, value: tile.value, app: tile.app) }
+                if wasOn { on.remove(tile.id) } else { on.insert(tile.id) }
+            }
         case ("POST", "/api/volume"):
             struct Body: Decodable { let level: Int }
             guard let body = decode(Body.self, request), (0...100).contains(body.level) else { return .error(400, "Send a level from 0 to 100.") }
@@ -214,6 +228,10 @@ public final class Router {
             guard let body = decode(Body.self, request), (0...100).contains(body.level) else { return .error(400, "Send a level from 0 to 100.") }
             guard store.board.kinds.contains(.micLevel) else { return .error(404, "This board has no microphone slider.") }
             return attempt { try machine.setMicLevel(body.level) }
+        case ("POST", "/api/meter"):
+            guard store.board.kinds.contains(.micMeter) else { return .error(404, "This board has no microphone meter.") }
+            var level = 0
+            return attempt { level = try machine.meter() } then: { ["level": level] }
         case ("POST", "/api/seek"):
             struct Body: Decodable { let position: Int }
             guard let body = decode(Body.self, request), (0...86_400).contains(body.position) else { return .error(400, "Send a position in seconds.") }

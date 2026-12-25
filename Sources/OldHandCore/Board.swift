@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TileKind: String, Codable, CaseIterable {
-    case button, clock, volume, micLevel, nowPlaying, player, timer, pomodoro, stats, battery, weather
+    case button, clock, volume, micLevel, micMeter, nowPlaying, player, timer, pomodoro, stats, battery, weather
 }
 
 public enum ActionKind: String, Codable, CaseIterable {
@@ -33,6 +33,10 @@ public struct Tile: Codable, Equatable {
     public var value: String?
     /// By name or bundle identifier. For keyboard shortcuts, the app to bring forward first. For links, the app whose icon to borrow.
     public var app: String?
+    /// For an on/off button: what the second press does. The first press does the action above.
+    public var offAction: ActionKind?
+    public var offValue: String?
+    public var offApp: String?
     /// "full" lets the icon take the whole button. Nil is a small icon with the label under it.
     public var iconSize: String?
     /// For the icon "image": which saved picture. See Store.saveImage.
@@ -60,11 +64,12 @@ public struct Page: Codable, Equatable {
     }
 }
 
-/// What a tablet may change: which page each tile is on, where it sits, how big it is, and how many rows a page has.
+/// What a tablet may change: which page each tile is on, where it sits, how big it is, how many rows a page has, and the theme.
 public struct Layout: Decodable {
     public struct Spot: Decodable { let id: String; let x: Int, y: Int, w: Int, h: Int }
     public struct Sheet: Decodable { let id: String; let rows: Int?; let tiles: [Spot] }
     public let revision: Int
+    public let theme: String?
     public let pages: [Sheet]
 }
 
@@ -97,6 +102,8 @@ public struct Board: Codable, Equatable {
                 let harmless = tile.action == .page || [.clock, .timer, .pomodoro].contains(tile.kind)
                 if !harmless { copy.pages[p].tiles[t].value = nil }
                 copy.pages[p].tiles[t].app = nil
+                copy.pages[p].tiles[t].offValue = nil
+                copy.pages[p].tiles[t].offApp = nil
                 copy.pages[p].tiles[t].image = nil
             }
         }
@@ -110,6 +117,7 @@ public struct Board: Codable, Equatable {
             throw BoardError("That layout does not match this board.")
         }
         var copy = self
+        if let theme = layout.theme { copy.theme = theme }
         for (p, sheet) in layout.pages.enumerated() {
             if let rows = sheet.rows { copy.pages[p].rows = rows }
             copy.pages[p].tiles = sheet.tiles.compactMap { spot in
@@ -149,7 +157,8 @@ public struct Board: Codable, Equatable {
                         throw BoardError("\"\(name)\" overlaps another tile on \"\(page.name)\".")
                     }
                 }
-                guard (tile.label ?? "").count <= 60, (tile.icon ?? "").count <= 16, (tile.value ?? "").count <= 2000, (tile.app ?? "").count <= 200 else {
+                guard (tile.label ?? "").count <= 60, (tile.icon ?? "").count <= 16, (tile.value ?? "").count <= 2000, (tile.app ?? "").count <= 200,
+                      (tile.offValue ?? "").count <= 2000, (tile.offApp ?? "").count <= 200 else {
                     throw BoardError("\"\(name)\" has a label, icon, value or app that is too long.")
                 }
                 guard [nil, "full"].contains(tile.iconSize) else { throw BoardError("\"\(name)\" has an icon size Old Hand does not know.") }
@@ -157,6 +166,12 @@ public struct Board: Codable, Equatable {
                     guard let image = tile.image, Store.isImageID(image) else { throw BoardError("\"\(name)\" has no picture yet. Choose one, or pick another icon.") }
                 }
                 try validate(tile, name: name, pageIDs: pageIDs)
+                if let off = tile.offAction {
+                    guard tile.kind == .button, tile.action != .page, off != .page else { throw BoardError("\"\(name)\" cannot be an on/off button.") }
+                    var second = tile
+                    second.action = off; second.value = tile.offValue
+                    try validate(second, name: name + " (off)", pageIDs: pageIDs)
+                }
             }
         }
     }
@@ -188,7 +203,7 @@ public struct Board: Codable, Equatable {
             guard numbers ? Board.coordinates(value) != nil : value.trimmingCharacters(in: .whitespaces).count > 1, value.count <= 200 else {
                 throw BoardError("\"\(name)\" needs a place, like Chicago, IL.")
             }
-        case .volume, .micLevel, .nowPlaying, .player, .stats, .battery: break
+        case .volume, .micLevel, .micMeter, .nowPlaying, .player, .stats, .battery: break
         }
     }
 

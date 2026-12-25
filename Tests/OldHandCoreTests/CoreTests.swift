@@ -7,11 +7,12 @@ final class FakeMachine: Machine {
     var performed: [(ActionKind, String?)] = []
     var volume = 0
     var apps: [String?] = [], sought: [Int] = []
-    func perform(_ action: ActionKind, value: String?, app: String?) throws { performed.append((action, value)); apps.append(app) }
+    func perform(_ action: ActionKind, value: String?, app: String?) throws { if fails { throw BoardError("no") }; performed.append((action, value)); apps.append(app) }
     func seek(to seconds: Int) throws { sought.append(seconds) }
     func icon(app: String) -> Data? { app == "Safari" ? Data("png".utf8) : nil }
     func artwork() -> Data? { Data([0xFF, 0xD8, 1]) }
-    var mic = 0
+    var mic = 0, fails = false
+    func meter() throws -> Int { 42 }
     func setMicLevel(_ percent: Int) throws { mic = percent }
     func setVolume(_ percent: Int) throws { volume = percent }
     func snapshot(for board: Board) -> Snapshot { Snapshot() }
@@ -103,6 +104,46 @@ struct Rig {
         #expect(rig.send("POST", "/api/player", #"{"command":"sleep"}"#, headers: headers).status == 400)
         #expect(rig.machine.performed.map(\.0) == [.next])
         #expect(String(decoding: rig.send("POST", "/api/art", headers: headers).body, as: UTF8.self).contains("image\\/jpeg") || String(decoding: rig.send("POST", "/api/art", headers: headers).body, as: UTF8.self).contains("image/jpeg"))
+    }
+    @Test func onOffButtonsTakeTurns() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        var board = rig.store.board, tile = Tile("o", 0, 0, 1, 1, label: "Lamp", action: .shortcut, value: "Lamp on")
+        tile.offAction = .shortcut
+        board.pages[0].tiles = [tile]
+        #expect(throws: BoardError.self) { try board.validate() }
+        tile.offValue = "Lamp off"
+        board.pages[0].tiles = [tile]
+        try rig.store.save(board)
+        #expect(rig.store.board.redacted().pages[0].tiles[0].offValue == nil)
+        func press() -> Int { rig.send("POST", "/api/press", #"{"tile":"o"}"#, headers: headers).status }
+        func lit() -> Bool { String(decoding: rig.send("GET", "/api/state", headers: headers).body, as: UTF8.self).contains(#""on":["o"]"#) }
+        #expect(!lit() && press() == 200 && lit())
+        rig.machine.fails = true
+        #expect(press() != 200 && lit())
+        rig.machine.fails = false
+        #expect(press() == 200 && !lit())
+        #expect(rig.machine.performed.map(\.1) == ["Lamp on", "Lamp off"])
+        tile.offAction = .page; tile.offValue = board.pages[0].id
+        board.pages[0].tiles = [tile]
+        #expect(throws: BoardError.self) { try board.validate() }
+    }
+    @Test func meterNeedsItsTile() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        #expect(rig.send("POST", "/api/meter", headers: headers).status == 404)
+        var board = rig.store.board
+        board.pages[0].tiles = [Tile("m", 0, 0, 1, 1, .micMeter)]
+        try rig.store.save(board)
+        #expect(rig.send("POST", "/api/meter").status == 401)
+        #expect(String(decoding: rig.send("POST", "/api/meter", headers: headers).body, as: UTF8.self).contains("42"))
+    }
+    @Test func tabletsMayPickATheme() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        func body(_ theme: String) throws -> String {
+            let pages = try JSONSerialization.jsonObject(with: JSONEncoder().encode(rig.store.board.pages))
+            return String(decoding: try JSONSerialization.data(withJSONObject: ["revision": rig.store.revision, "theme": theme, "pages": pages] as [String: Any]), as: UTF8.self)
+        }
+        #expect(rig.send("POST", "/api/layout", try body("walnut"), headers: headers).status == 200 && rig.store.board.theme == "walnut")
+        #expect(rig.send("POST", "/api/layout", try body("../x"), headers: headers).status == 422 && rig.store.board.theme == "walnut")
     }
     @Test func weatherOpensItsApp() throws {
         let rig = try Rig(), headers = try rig.paired()

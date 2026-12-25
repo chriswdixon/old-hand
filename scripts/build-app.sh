@@ -24,6 +24,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSBluetoothAlwaysUsageDescription</key><string>Old Hand shows the battery level of your AirPods and other Bluetooth devices, if your board asks for it.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Old Hand shows how loud your microphone is while a tablet has the meter on screen. Nothing is recorded.</string>
   <key>NSAppleEventsUsageDescription</key><string>Old Hand controls Spotify and shows what it is playing, and switches dark mode, when your board asks for it.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Old Hand serves your board to the tablets you pair on this network.</string>
 </dict></plist>

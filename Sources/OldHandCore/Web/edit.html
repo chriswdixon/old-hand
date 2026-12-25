@@ -34,6 +34,12 @@
       <label data-for="action">Does <select name="action"></select></label>
       <label data-for="value"><span></span><input name="value" maxlength="2000"><select name="target"></select></label>
       <label data-for="app"><span></span><input name="app" maxlength="200" placeholder="Slack"></label>
+      <label data-for="onoff" class="check"><input name="onoff" type="checkbox"> On/off button: lights up, and the second press does something else</label>
+      <fieldset id="off" hidden><legend>Second press</legend>
+        <label>Does <select name="offAction"></select></label>
+        <label><span></span><input name="offValue" maxlength="2000"></label>
+        <label><span>In this app (blank for whichever is in front)</span><input name="offApp" maxlength="200" placeholder="Slack"></label>
+      </fieldset>
       <label data-for="label">Label <input name="label" maxlength="60"></label>
       <label data-for="icon">Icon <input name="icon" maxlength="16" placeholder="a name, an emoji or a few letters"></label>
       <p data-for="icon" class="note">Type <b>app</b> to use the app's own icon.</p>

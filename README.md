@@ -33,7 +33,7 @@ For a full screen board on an iPad, use Share > Add to Home Screen *before* you 
 
 Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and save. Paired tablets update in about a second.
 
-**Rearranging on the tablet.** Press and hold any button until the tiles wobble, as on a phone's home screen. Drag tiles to move them, drag a corner to resize, or drop one on a page name to send it there. What is in the way moves over, and a full page gets another row when you make a tile bigger. Each change saves as you let go. Tap the blue **Done** button when finished. (Resting a finger on a slider only moves the slider.) A tablet can only rearrange: adding, removing or changing what a button does still takes the editor on the Mac.
+**Rearranging on the tablet.** Press and hold any button until the tiles wobble, as on a phone's home screen. Drag tiles to move them, drag a corner to resize, or drop one on a page name to send it there. What is in the way moves over, and a full page gets another row when you make a tile bigger. Each change saves as you let go. Tap **Theme** to change the look, and the blue **Done** button when finished. (Resting a finger on a slider only moves the slider.) A tablet can only rearrange: adding, removing or changing what a button does still takes the editor on the Mac.
 
 | Buttons | Widgets |
 | --- | --- |
@@ -58,6 +58,10 @@ Swipe left or right to change page, or tap its name at the bottom.
 **Spotify player.** Cover art, a track bar, and back, play and skip in one tile. Give it at least 3 by 2.
 
 **Microphone level.** The slider changes how loud you are, and never turns a muted microphone back on.
+
+**Live microphone meter.** Shows how loud you are right now. macOS asks once whether Old Hand may use the microphone. It listens only while the meter is on a tablet's screen, and nothing is recorded. With a Bluetooth headset it waits until a call is using the microphone, because listening would drop your music to phone quality.
+
+**On/off buttons.** Tick **On/off button** to give a button a second press that does something else. It lights up while on. Old Hand goes by its own presses, so it cannot tell if you switched the thing off some other way.
 
 **Focus.** Switches Do Not Disturb, like the moon key on an Apple keyboard. macOS does not tell other apps whether it is on, so the button does not light up.
 

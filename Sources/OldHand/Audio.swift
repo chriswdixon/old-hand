@@ -48,6 +48,15 @@ enum Audio {
         return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &level) == noErr ? level : nil
     }
 
+    /// Whether any app is listening right now.
+    static func inputInUse() -> Bool {
+        guard let id = device(.input) else { return false }
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var running = UInt32(0), size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &running) == noErr && running != 0
+    }
+
     static func setVolume(_ level: Float, _ direction: Direction) throws {
         guard let id = device(direction) else { throw BoardError("No audio device is connected.") }
         var address = volumeAddress(direction)

@@ -5,7 +5,7 @@
   var pairForm = document.getElementById('pair'), toastEl = document.getElementById('toast');
   var memory = {}, token = load('token'), board = null, revision = null, state = null;
   var page = 0, updaters = [], skew = 0, misses = 0, polling = null, toastTimer = null, swipe = null;
-  var editing = false, held = null, saving = false, unsaved = false, pageDots = [], slots = [], press = null, carried = null, rowsBefore = {};
+  var editing = false, held = null, saving = false, unsaved = false, pageDots = [], slots = [], press = null, carried = null, rowsBefore = {}, themes = [], looking = false;
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -53,7 +53,7 @@
 
   /* Pairing */
   function unpair() {
-    token = null; save('token', null); board = null; revision = null; editing = saving = unsaved = false; held = carried = null;
+    token = null; save('token', null); board = null; revision = null; editing = saving = unsaved = looking = false; held = carried = null;
     clearTimeout(polling);
     boardEl.hidden = dots.hidden = true; pairForm.hidden = false;
     document.body.className = 'bench';
@@ -79,7 +79,7 @@
     call('GET', '/api/board', null, function (problem, data) {
       if (problem) { schedule(3000); return; }
       if (held || saving) { schedule(1000); return; }
-      board = data.board; revision = data.revision; appIcons = {};
+      board = data.board; revision = data.revision; themes = data.themes; appIcons = {};
       page = Math.min(page, board.pages.length - 1);
       pairForm.hidden = true; boardEl.hidden = dots.hidden = false;
       document.body.className = board.theme;
@@ -277,6 +277,7 @@
           show(m.micMuted ? 'micoff' : tile.icon || 'mic'); el.setAttribute('aria-pressed', String(!m.micMuted));
         } else if (tile.action === 'muteToggle') { toggle(el, 'on', m.muted); el.setAttribute('aria-pressed', String(m.muted));
         } else if (tile.action === 'keepAwake') { toggle(el, 'on', m.awake); el.setAttribute('aria-pressed', String(m.awake));
+        } else if (tile.offAction) { toggle(el, 'on', state.on.indexOf(tile.id) >= 0); el.setAttribute('aria-pressed', String(state.on.indexOf(tile.id) >= 0));
         } else if (tile.action === 'playPause' && tile.icon === 'play') { show(m.now && m.now.playing ? 'pause' : 'play'); }
       };
     },
@@ -349,6 +350,26 @@
     },
     micLevel: function (tile, el) {
       return levelSlider(tile, el, 'Mic level', '/api/mic', function (m) { return { level: m.micLevel, off: m.micMuted && 'Mic off' }; });
+    },
+    micMeter: function (tile, el) {
+      var box = make('div', 'segs', el), lights = [], name = make('span', 'name', el), busy = false, hush = '';
+      for (var i = 0; i < 10; i++) { lights.unshift(make('span', '', make('i', '', make('div', 'row', box)))); }
+      el.setAttribute('role', 'img');
+      function show(level) { lights.forEach(function (light, n) { light.style.width = level > n * 10 ? '100%' : '0'; toggle(light, 'low', n > 8); }); }
+      /* The Mac only listens while this keeps asking, so it stops as soon as the meter is off the screen. */
+      function ask() {
+        busy = document.body.contains(el) && !document.hidden;
+        if (!busy) { return; }
+        call('POST', '/api/meter', {}, function (problem, data) {
+          hush = problem || ''; show(problem || state.machine.micMuted ? 0 : data.level);
+          setTimeout(ask, problem ? 2500 : 120);
+        });
+      }
+      return function () {
+        var text = hush || (state.machine.micMuted ? 'Mic off' : tile.label || 'Mic');
+        setText(name, text); toggle(name, 'wrap', !!hush); el.setAttribute('aria-label', 'Microphone meter. ' + text);
+        if (!busy) { ask(); }
+      };
     },
     stats: function (tile, el) {
       var middle = make('div', 'middle', el), rows = {};
@@ -446,6 +467,17 @@
     if (editing) {
       var done = make('button', 'done', dots, 'Done');
       done.type = 'button'; onTap(done, stopEditing);
+      var look = make('button', 'look', dots, 'Theme');
+      look.type = 'button'; look.setAttribute('aria-expanded', String(looking)); onTap(look, function () { looking = !looking; drawDots(); });
+      if (looking) {
+        /* The board behind is the preview. */
+        var sheet = make('div', 'looks', dots);
+        themes.forEach(function (theme) {
+          var pick = make('button', theme === board.theme ? 'mine' : '', sheet, theme.charAt(0).toUpperCase() + theme.slice(1));
+          pick.type = 'button'; pick.setAttribute('aria-pressed', String(theme === board.theme));
+          onTap(pick, function () { board.theme = theme; document.body.className = theme; toggle(document.body, 'arranging', true); drawDots(); keepLayout(); });
+        });
+      }
     }
   }
 
@@ -526,7 +558,7 @@
     if (carried) { carried.down(point); }
     if (!load('knows-editing')) { save('knows-editing', '1'); toast('Drag to move, or drag a blue corner to resize. Tap Done when finished.'); }
   }
-  function stopEditing() { editing = false; render(); }
+  function stopEditing() { editing = looking = false; render(); }
   function pressStart(target, point, touch) {
     pressEnd();
     press = { x: point.clientX, y: point.clientY, wasEditing: editing, timer: null };
@@ -559,7 +591,7 @@
   function keepLayout() {
     if (saving) { unsaved = true; return; }
     saving = true; unsaved = false;
-    call('POST', '/api/layout', { revision: revision, pages: board.pages.map(function (p) {
+    call('POST', '/api/layout', { revision: revision, theme: board.theme, pages: board.pages.map(function (p) {
       return { id: p.id, rows: p.rows, tiles: p.tiles.map(function (t) { return { id: t.id, x: t.x, y: t.y, w: t.w, h: t.h }; }) };
     }) }, function (problem, data) {
       saving = false;

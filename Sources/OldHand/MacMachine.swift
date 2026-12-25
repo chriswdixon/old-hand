@@ -91,6 +91,9 @@ final class MacMachine: Machine {
         return false
     }
 
+    private let mic = MicMeter()
+    func meter() throws -> Int { try mic.read() }
+
     /// Never turns a muted microphone on, and never mutes one: that is what the button is for.
     func setMicLevel(_ percent: Int) throws {
         guard Audio.device(.input) != nil else { throw BoardError("No microphone is connected.") }
@@ -481,6 +484,7 @@ final class DryMachine: Machine {
     func artwork() -> Data? { Apps.icon(for: "Spotify") ?? Apps.icon(for: "Finder") }
     /// Reading an icon changes nothing, so a dry run shows the real ones.
     func icon(app: String) -> Data? { Apps.icon(for: app) }
+    func meter() throws -> Int { Int(50 + 45 * sin(Date().timeIntervalSince1970 * 3)) }
     func setMicLevel(_ percent: Int) throws { print("would set mic \(percent)"); state.micLevel = max(1, percent) }
     func setVolume(_ percent: Int) throws { print("would set volume \(percent)"); state.volume = percent }
 
