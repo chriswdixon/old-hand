@@ -58,6 +58,8 @@ public struct Page: Codable, Equatable {
     public var cols: Int
     public var rows: Int
     public var tiles: [Tile]
+    /// Pads turn to this page while one of these is in front on the Mac. Names or bundle identifiers, with commas.
+    public var apps: String?
 
     public init(id: String, name: String, cols: Int, rows: Int, tiles: [Tile]) {
         self.id = id; self.name = name; self.cols = cols; self.rows = rows; self.tiles = tiles
@@ -91,12 +93,23 @@ public struct Board: Codable, Equatable {
         return nil
     }
 
+    /// The first page that wants the app in front. `names` is everything that app goes by.
+    public func page(for names: [String]) -> String? {
+        let names = Set(names.map { $0.lowercased() })
+        return pages.first { page in
+            (page.apps ?? "").split(separator: ",").contains { names.contains($0.trimmingCharacters(in: .whitespaces).lowercased()) }
+        }?.id
+    }
+
+    public var follows: Bool { pages.contains { !($0.apps ?? "").trimmingCharacters(in: .whitespaces).isEmpty } }
+
     public var kinds: Set<TileKind> { Set(pages.flatMap { $0.tiles.map(\.kind) }) }
 
     /// The copy a pad receives. What a button does stays on the Mac: a pad only ever learns its label.
     public func redacted() -> Board {
         var copy = self
         for p in copy.pages.indices {
+            copy.pages[p].apps = nil
             for t in copy.pages[p].tiles.indices {
                 let tile = copy.pages[p].tiles[t]
                 let harmless = tile.action == .page || [.clock, .timer, .pomodoro].contains(tile.kind)
@@ -140,6 +153,7 @@ public struct Board: Codable, Equatable {
             guard (1...12).contains(page.cols), (1...12).contains(page.rows) else {
                 throw BoardError("\"\(page.name)\" must have 1 to 12 columns and rows.")
             }
+            guard (page.apps ?? "").count <= 500 else { throw BoardError("\"\(page.name)\" lists too many apps.") }
             var taken = Set<Int>()
             for tile in page.tiles {
                 let name = tile.label ?? tile.id

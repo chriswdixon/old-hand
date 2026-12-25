@@ -72,8 +72,8 @@ button.tile { cursor: pointer; }
 .segs .row { height: 10%; margin: 0; } .segs .row i { left: 0; right: 0; top: 0; bottom: 3px; height: auto; border-radius: 2px; }
 .name.wrap { white-space: normal; font-size: 12px; background: inherit; }
 /* While arranging, the bottom bar grows to hold a Done button nobody can miss. */
-.arranging #board { bottom: 72px; } .arranging #dots { height: 64px; padding: 0 130px; } .arranging #dots button { height: 60px; }
-.arranging #dots .done, .arranging #dots .look { position: absolute; right: 13px; top: 4px; width: 112px; height: 48px; border-radius: 10px; background: #1769d2; color: #fff; font-size: 18px; opacity: 1; }
+.arranging #board { bottom: 72px; } .arranging #dots { height: 64px; padding: 0 114px 0 206px; } .arranging #dots button { height: 60px; }
+.arranging #dots .done, .arranging #dots .look, .arranging #dots .undo { position: absolute; right: 13px; top: 4px; width: 92px; padding: 0; height: 48px; border-radius: 10px; background: #1769d2; color: #fff; font-size: 18px; opacity: 1; }
 #dots button.target { opacity: 1; outline: 2px solid currentColor; }
 .reset { position: absolute; top: 0; right: 0; padding: 14px 16px; font-size: 14px; opacity: 0.8; }
 .cover { position: absolute; top: 5px; right: 5px; bottom: 5px; left: 5px; }
@@ -84,11 +84,12 @@ button.tile { cursor: pointer; }
 .corner { position: absolute; right: -2px; bottom: -2px; width: 56px; height: 56px; }
 .corner:after { content: ""; position: absolute; right: 0; bottom: 0; width: 30px; height: 30px; background: #4aa3ff; border-radius: 10px 0 10px 0; }
 .lifted { z-index: 2; opacity: 0.85; }
-.arranging #dots .look { right: auto; left: 13px; background: #fff; color: #1d1d1b; border: 2px solid #1769d2; }
+.arranging #dots .look, .arranging #dots .undo { right: auto; left: 13px; background: #fff; color: #1d1d1b; border: 2px solid #1769d2; } .arranging #dots .undo { left: 111px; }
+#dots .pin { position: absolute; left: 5px; top: 0; }
 .looks { position: absolute; left: 13px; bottom: 68px; width: 420px; max-width: 94%; padding: 8px; border-radius: 12px; background: #fff; color: #1d1d1b; text-align: left; box-shadow: 0 4px 24px rgba(0,0,0,.5); z-index: 3; }
 .arranging #dots .looks button { width: 33.33%; height: 48px; padding: 0 12px; font-size: 16px; text-align: left; opacity: 1; border-radius: 8px; }
 .arranging #dots .looks .mine { background: #1769d2; color: #fff; }
-@media (max-width: 600px) { .arranging #dots { padding: 0 86px; overflow: visible; } .arranging #dots .done, .arranging #dots .look { width: 76px; font-size: 15px; } }
+@media (max-width: 600px) { .arranging #dots { padding: 0 74px 0 138px; overflow: visible; } .arranging #dots .done, .arranging #dots .look, .arranging #dots .undo { width: 62px; font-size: 14px; } .arranging #dots .look { left: 5px; } .arranging #dots .undo { left: 71px; } .arranging #dots .done { right: 5px; } }
 #toast {
   position: absolute; left: 50%; bottom: 44px; max-width: 90%; padding: 12px 18px; border-radius: 8px; font-size: 15px;
   background: #fff; color: #1d1d1b; box-shadow: 0 4px 18px rgba(0,0,0,.4); opacity: 0; pointer-events: none;

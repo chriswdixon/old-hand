@@ -33,7 +33,7 @@ For a full screen board on an iPad, use Share > Add to Home Screen *before* you 
 
 Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and save. Paired tablets update in about a second.
 
-**Rearranging on the tablet.** Press and hold any button until the tiles wobble, as on a phone's home screen. Drag tiles to move them, drag a corner to resize, or drop one on a page name to send it there. What is in the way moves over, and a full page gets another row when you make a tile bigger. Each change saves as you let go. Tap **Theme** to change the look, and the blue **Done** button when finished. (Resting a finger on a slider only moves the slider.) A tablet can only rearrange: adding, removing or changing what a button does still takes the editor on the Mac.
+**Rearranging on the tablet.** Press and hold any button until the tiles wobble, as on a phone's home screen. Drag tiles to move them, drag a corner to resize, or drop one on a page name to send it there. What is in the way moves over, and a full page gets another row when you make a tile bigger. Each change saves as you let go. Tap **Undo** to take back one change at a time, **Theme** to change the look, and the blue **Done** button when finished. (Resting a finger on a slider only moves the slider.) A tablet can only rearrange: adding, removing or changing what a button does still takes the editor on the Mac.
 
 | Buttons | Widgets |
 | --- | --- |
@@ -51,6 +51,8 @@ Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and sa
 **Weather.** Type a place the way you would say it: `Chicago, IL`, `Paris, France` or a ZIP code. Coordinates like `41.88,-87.63` work too. Tap the tile to open the Weather app on your Mac.
 
 Swipe left or right to change page, or tap its name at the bottom.
+
+**Pages that follow your Mac.** In the editor, list apps under **Show while using these apps**, such as `Firefox, Safari`. When one of them comes to the front on your Mac, tablets turn to that page, and turn back when you leave it. Turn to another page by hand and it stays there until you switch apps. To stop a tablet from following, tap **Following** at the bottom left. Tablets are told which page to show, never which app you are using.
 
 **App icons.** Type `app` in a tile's Icon box to use the icon of the app it opens or controls. New "Open an app" tiles do this already. A link can borrow an app's logo too: name the app under "Use the logo of this app".
 

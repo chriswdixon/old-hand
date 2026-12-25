@@ -5,7 +5,8 @@
   var pairForm = document.getElementById('pair'), toastEl = document.getElementById('toast');
   var memory = {}, token = load('token'), board = null, revision = null, state = null;
   var page = 0, updaters = [], skew = 0, misses = 0, polling = null, toastTimer = null, swipe = null;
-  var editing = false, held = null, saving = false, unsaved = false, pageDots = [], slots = [], press = null, carried = null, rowsBefore = {}, themes = [], looking = false;
+  var editing = false, held = null, saving = false, unsaved = false, pageDots = [], slots = [], press = null, carried = null, rowsBefore = {}, themes = [], looking = false, undos = [];
+  var follows = false, pinned = load('pinned') === '1', front, cameFrom = null, touched = 0;
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -53,7 +54,7 @@
 
   /* Pairing */
   function unpair() {
-    token = null; save('token', null); board = null; revision = null; editing = saving = unsaved = looking = false; held = carried = null;
+    token = null; save('token', null); board = null; revision = null; editing = saving = unsaved = looking = false; undos = []; held = carried = null;
     clearTimeout(polling);
     boardEl.hidden = dots.hidden = true; pairForm.hidden = false;
     document.body.className = 'bench';
@@ -79,7 +80,7 @@
     call('GET', '/api/board', null, function (problem, data) {
       if (problem) { schedule(3000); return; }
       if (held || saving) { schedule(1000); return; }
-      board = data.board; revision = data.revision; themes = data.themes; appIcons = {};
+      board = data.board; revision = data.revision; themes = data.themes; follows = data.follows; undos = []; appIcons = {};
       page = Math.min(page, board.pages.length - 1);
       pairForm.hidden = true; boardEl.hidden = dots.hidden = false;
       document.body.className = board.theme;
@@ -99,8 +100,18 @@
       misses = 0; toggle(document.body, 'offline', false);
       skew = data.time - Date.now(); state = data;
       if (data.revision !== revision && !held && !saving) { fetchBoard(); return; }
-      refresh(); schedule(1000);
+      follow(); refresh(); schedule(1000);
     });
+  }
+  /* Turn to the page for the app in front on the Mac, and back again once it is not. A page someone turned to by
+     hand is left alone until the app changes. Never in the middle of a touch, which would lose it. */
+  function follow() {
+    var next = state.front || null, here = board.pages[page].id;
+    if (!follows || pinned || editing || held || saving || next === front || (touched && Date.now() - touched < 10000)) { return; }
+    var arrived = front && here === front;
+    if (next) { if (!arrived) { cameFrom = here; } } else if (arrived && cameFrom) { here = cameFrom; cameFrom = null; }
+    front = next;
+    if ((next || here) !== board.pages[page].id) { goTo(next || here); }
   }
   function refresh() { for (var i = 0; i < updaters.length; i++) { updaters[i](); } }
 
@@ -503,7 +514,16 @@
         onTap(dot, function () { page = i; render(); });
       });
     }
+    if (follows && !editing) {
+      var pin = make('button', 'pin', dots, pinned ? 'Pinned' : 'Following');
+      pin.type = 'button'; pin.setAttribute('aria-label', 'Follow the app in front on the Mac'); pin.setAttribute('aria-pressed', String(!pinned));
+      onTap(pin, function () {
+        pinned = !pinned; save('pinned', pinned ? '1' : null); front = undefined; cameFrom = null; drawDots();
+        toast(pinned ? 'Pages stay put. Tap Pinned to follow your Mac again.' : 'Pages follow the app you are using.');
+      });
+    }
     if (editing) {
+      if (undos.length) { var back = make('button', 'undo', dots, 'Undo'); back.type = 'button'; onTap(back, undo); }
       var done = make('button', 'done', dots, 'Done');
       done.type = 'button'; onTap(done, stopEditing);
       var look = make('button', 'look', dots, 'Theme');
@@ -514,7 +534,7 @@
         themes.forEach(function (theme) {
           var pick = make('button', theme === board.theme ? 'mine' : '', sheet, theme.charAt(0).toUpperCase() + theme.slice(1));
           pick.type = 'button'; pick.setAttribute('aria-pressed', String(theme === board.theme));
-          onTap(pick, function () { board.theme = theme; document.body.className = theme; toggle(document.body, 'arranging', true); drawDots(); keepLayout(); });
+          onTap(pick, function () { if (theme === board.theme) { return; } remember(layout()); board.theme = theme; document.body.className = theme; toggle(document.body, 'arranging', true); drawDots(); keepLayout(); });
         });
       }
     }
@@ -558,14 +578,14 @@
     function up(cancelled) {
       if (!from) { return; }
       var here = board.pages[page], count = sizing ? cells : function (distance, cell) { return Math.round(distance / cell); };
-      var dx = count(last.clientX - from.clientX, boardEl.offsetWidth / here.cols), dy = count(last.clientY - from.clientY, boardEl.offsetHeight / here.rows), over = sizing ? -1 : dotAt(last), fits = true;
+      var dx = count(last.clientX - from.clientX, boardEl.offsetWidth / here.cols), dy = count(last.clientY - from.clientY, boardEl.offsetHeight / here.rows), over = sizing ? -1 : dotAt(last), fits = true, before = layout();
       from = held = null;
       if (!cancelled && over >= 0) { fits = ARRANGE.send(here, board.pages[over], tile); }
       else if (!cancelled && (dx || dy)) {
         fits = sizing ? ARRANGE.resize(here, tile, tile.w + dx, tile.h + dy) :
           ARRANGE.place(here, tile, tile.x + dx, tile.y + dy, tile.w, tile.h);
       } else { over = -1; cancelled = true; }
-      if (!cancelled && fits) { ARRANGE.trim(here, rowsBefore[here.id]); }
+      if (!cancelled && fits) { remember(before); ARRANGE.trim(here, rowsBefore[here.id]); }
       render();
       if (!fits) { toast(over >= 0 ? 'No room on ' + board.pages[over].name + '.' : 'No room there.'); }
       else if (!cancelled) { if (over >= 0) { toast('Moved to ' + board.pages[over].name + '.'); } keepLayout(); }
@@ -626,13 +646,30 @@
   carry('touchcancel', function () { var hand = carried; carried = null; hand.up(true); });
   /* A tap on empty space finishes, as long as it is not the press that started this. */
   boardEl.addEventListener('click', function (e) { if ((e.target === boardEl || e.target.classList.contains('slot')) && editing && press && press.wasEditing) { stopEditing(); } }, false);
+  function layout() {
+    return { theme: board.theme, pages: board.pages.map(function (p) {
+      return { id: p.id, rows: p.rows, tiles: p.tiles.map(function (t) { return { id: t.id, x: t.x, y: t.y, w: t.w, h: t.h }; }) };
+    }) };
+  }
+  /* Undo puts back how things looked before a change, page and all. A board changed on the Mac clears the list. */
+  function remember(before) { before.page = page; undos.push(before); if (undos.length > 50) { undos.shift(); } }
+  function undo() {
+    if (held || !undos.length) { return; }
+    var last = undos.pop(), tiles = {};
+    board.pages.forEach(function (p) { p.tiles.forEach(function (t) { tiles[t.id] = t; }); });
+    last.pages.forEach(function (was, i) {
+      board.pages[i].rows = was.rows;
+      board.pages[i].tiles = was.tiles.map(function (spot) { var t = tiles[spot.id]; t.x = spot.x; t.y = spot.y; t.w = spot.w; t.h = spot.h; return t; });
+    });
+    board.theme = last.theme; document.body.className = board.theme; page = last.page;
+    render(); keepLayout();
+  }
   /* One save at a time. Each needs the revision the last one made. */
   function keepLayout() {
     if (saving) { unsaved = true; return; }
     saving = true; unsaved = false;
-    call('POST', '/api/layout', { revision: revision, theme: board.theme, pages: board.pages.map(function (p) {
-      return { id: p.id, rows: p.rows, tiles: p.tiles.map(function (t) { return { id: t.id, x: t.x, y: t.y, w: t.w, h: t.h }; }) };
-    }) }, function (problem, data) {
+    var now = layout(); now.revision = revision;
+    call('POST', '/api/layout', now, function (problem, data) {
       saving = false;
       if (problem) { unsaved = false; toast(problem); fetchBoard(); return; }
       revision = data.revision;
@@ -669,6 +706,8 @@
   }, false);
   boardEl.addEventListener('touchcancel', function () { swipe = null; shift(0, true); }, false);
   document.addEventListener('touchmove', function (e) { if (board && token) { e.preventDefault(); } }, { passive: false });
+  ['touchstart', 'touchmove', 'mousedown'].forEach(function (name) { document.addEventListener(name, function () { touched = Date.now(); }, true); });
+  ['touchend', 'touchcancel', 'mouseup'].forEach(function (name) { document.addEventListener(name, function () { touched = 0; }, true); });
   document.addEventListener('keydown', function () { document.documentElement.classList.add('keyboard'); }, false);
   document.addEventListener('mousedown', function () { document.documentElement.classList.remove('keyboard'); }, false);
   document.addEventListener('visibilitychange', function () { if (document.hidden) { if (editing && !held) { stopEditing(); } } else if (token && board) { poll(); } }, false);

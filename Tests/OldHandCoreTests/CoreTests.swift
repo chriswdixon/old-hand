@@ -13,7 +13,8 @@ final class FakeMachine: Machine {
     func artwork() -> Data? { Data([0xFF, 0xD8, 1]) }
     var mic = 0, fails = false
     func meter() throws -> Int { 42 }
-    var joined: [String] = []
+    var joined: [String] = [], inFront: [String] = []
+    func front() -> [String] { inFront }
     func join(meeting id: String) throws { joined.append(id) }
     func setMicLevel(_ percent: Int) throws { mic = percent }
     func setVolume(_ percent: Int) throws { volume = percent }
@@ -146,6 +147,24 @@ struct Rig {
         }
         #expect(rig.send("POST", "/api/layout", try body("walnut"), headers: headers).status == 200 && rig.store.board.theme == "walnut")
         #expect(rig.send("POST", "/api/layout", try body("../x"), headers: headers).status == 422 && rig.store.board.theme == "walnut")
+    }
+    @Test func pagesFollowTheAppInFront() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        func state() -> String { String(decoding: rig.send("GET", "/api/state", headers: headers).body, as: UTF8.self) }
+        rig.machine.inFront = ["org.mozilla.firefox", "Firefox"]
+        #expect(!state().contains("\"front\""))
+        var board = rig.store.board
+        board.pages = [Page(id: "a", name: "A", cols: 2, rows: 1, tiles: [Tile("t", 0, 0, 1, 1, .clock)]), Page(id: "b", name: "B", cols: 2, rows: 1, tiles: [])]
+        board.pages[1].apps = "Safari,  firefox "
+        try rig.store.save(board)
+        #expect(state().contains(#""front":"b""#) && !state().lowercased().contains("firefox"))
+        #expect(!String(decoding: rig.send("GET", "/api/board", headers: headers).body, as: UTF8.self).lowercased().contains("firefox"))
+        rig.machine.inFront = ["com.apple.finder", "Finder"]
+        #expect(!state().contains("\"front\""))
+        // Rearranging on a tablet leaves the list alone.
+        let layout = "{\"revision\":\(rig.store.revision),\"pages\":[{\"id\":\"a\",\"tiles\":[]},{\"id\":\"b\",\"tiles\":[{\"id\":\"t\",\"x\":1,\"y\":0,\"w\":1,\"h\":1}]}]}"
+        #expect(rig.send("POST", "/api/layout", layout, headers: headers).status == 200)
+        #expect(rig.store.board.pages[1].apps == "Safari,  firefox " && rig.store.board.pages[1].tiles.count == 1)
     }
     @Test func calendarOpensAndJoins() throws {
         let rig = try Rig(), headers = try rig.paired()

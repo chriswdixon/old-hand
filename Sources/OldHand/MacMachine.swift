@@ -360,6 +360,15 @@ final class MacMachine: Machine {
         return nil
     }
 
+    /// Old Hand's own windows and the lock screen do not count: the app before them still does.
+    private var lastFront: [String] = []
+    func front() -> [String] {
+        guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier,
+              ![Bundle.main.bundleIdentifier, "com.apple.loginwindow", "com.apple.ScreenSaver.Engine"].contains(id) else { return lastFront }
+        lastFront = [id, app.localizedName, app.bundleURL?.deletingPathExtension().lastPathComponent].compactMap { $0 }
+        return lastFront
+    }
+
     func join(meeting id: String) throws {
         lock.lock(); let link = links[id]; lock.unlock()
         guard let link else { throw BoardError("That meeting has no link to join.") }
@@ -480,6 +489,8 @@ final class DryMachine: Machine {
     func perform(_ action: ActionKind, value: String?, app: String?) throws {
         print("would \(action.rawValue) \(value ?? "")\(app.map { " in " + $0 } ?? "")")
         switch action {
+        case .openApp: opened = value.map { [$0] } ?? []
+        case .quitApp: opened = []
         case .micToggle: state.micMuted.toggle()
         case .muteToggle: state.muted.toggle()
         case .keepAwake: state.awake.toggle()
@@ -490,6 +501,10 @@ final class DryMachine: Machine {
         default: break
         }
     }
+
+    /// Opening an app brings it to the front, even a pretend one.
+    private var opened: [String] = []
+    func front() -> [String] { opened }
 
     private let events: [CalendarEvent] = [(-40, 45, "Oscillator check-in", ""), (4, 30, "Weekly tone review with the whole orchestra", "https://meet.google.com/abc-defg-hij"),
                                            (90, 60, "Lunch", ""), (1500, 30, "Tuning", "https://example.zoom.us/j/123"), (3000, 30, "Harmonics", "")].map {

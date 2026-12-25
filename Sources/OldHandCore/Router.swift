@@ -60,6 +60,8 @@ public protocol Machine: AnyObject {
     /// The cover of the current track, as a JPEG or PNG.
     func artwork() -> Data?
     func snapshot(for board: Board) -> Snapshot
+    /// Everything the app in front goes by: its name, its identifier.
+    func front() -> [String]
 }
 
 public final class Router {
@@ -190,6 +192,8 @@ public final class Router {
         /// Seconds from UTC for each clock tile. Old Safari has no time zone data of its own.
         let clocks: [String: Int]
         let on: [String]
+        /// The page for the app in front. The pad learns the page, never the app.
+        let front: String?
         let machine: Snapshot
     }
 
@@ -200,8 +204,8 @@ public final class Router {
     private func pad(_ request: Request) -> Response {
         switch (request.method, request.path) {
         case ("GET", "/api/board"):
-            struct Body: Encodable { let revision: Int; let board: Board; let themes: [String] }
-            return .json(Body(revision: store.revision, board: store.board.redacted(), themes: Board.themes))
+            struct Body: Encodable { let revision: Int; let board: Board; let themes: [String]; let follows: Bool }
+            return .json(Body(revision: store.revision, board: store.board.redacted(), themes: Board.themes, follows: store.board.follows))
         case ("GET", "/api/state"):
             let date = Date()
             var clocks: [String: Int] = [:]
@@ -210,7 +214,7 @@ public final class Router {
                 clocks[tile.id] = zone.secondsFromGMT(for: date)
             }
             return .json(State(revision: store.revision, time: date.timeIntervalSince1970 * 1000,
-                               clocks: clocks, on: isOn(), machine: machine.snapshot(for: store.board)))
+                               clocks: clocks, on: isOn(), front: store.board.follows ? store.board.page(for: machine.front()) : nil, machine: machine.snapshot(for: store.board)))
         case ("POST", "/api/press"):
             struct Body: Decodable { let tile: String }
             guard let body = decode(Body.self, request), let tile = store.board.tile(body.tile) else { return .error(404, "That button is gone.") }

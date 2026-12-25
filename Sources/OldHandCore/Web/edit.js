@@ -108,7 +108,7 @@ function draw() {
     cells.push(button);
   }
   grid.replaceChildren(...cells);
-  for (const name of ['name', 'cols', 'rows']) { const input = $('#page-form').elements[name]; if (document.activeElement !== input) input.value = p[name]; }
+  for (const name of ['name', 'cols', 'rows', 'apps']) { const input = $('#page-form').elements[name]; if (document.activeElement !== input) input.value = p[name] ?? ''; }
   $('#remove-page').disabled = board.pages.length === 1;
   findIcons();
 }
@@ -212,6 +212,7 @@ $('#remove-page').onclick = () => {
 $('#page-form').oninput = (e) => {
   const { name, value } = e.target;
   if (name === 'name') { page().name = value; changed(); return; }
+  if (name === 'apps') { if (value.trim()) page().apps = value; else delete page().apps; changed(); return; }
   const size = Number(value); if (!Number.isInteger(size) || size < 1 || size > 12) return;
   if (page().tiles.some((t) => (name === 'cols' ? t.x + t.w : t.y + t.h) > size)) { say('A tile is in the way'); return; }
   page()[name] = size; changed();
