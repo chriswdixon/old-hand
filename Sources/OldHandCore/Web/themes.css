@@ -5,7 +5,7 @@
 .bench .tile { background: #17322b; }
 .bench button.tile { background: #f3ead7; color: #20302b; box-shadow: 0 4px 0 #b9ae95; height: calc(100% - 4px); }
 .bench button.tile.pressed { box-shadow: 0 2px 0 #b9ae95; }
-.bench .tile.on, .bench button.tile.on { background: #e0b13c; box-shadow: 0 4px 0 #a47c1d; }
+.bench .tile.on, .bench button.tile.on { background: #e0b13c; color: #20302b; box-shadow: 0 4px 0 #a47c1d; }
 .bench .fill { background: #7f5d10; } .bench .row span, .bench .bar span { background: #e0b13c; }
 .bench .row i, .bench .bar i { background: #0f241f; }
 .bench .level { color: #f3ead7; }

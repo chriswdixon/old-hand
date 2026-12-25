@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TileKind: String, Codable, CaseIterable {
-    case button, clock, volume, micLevel, micMeter, nowPlaying, player, timer, pomodoro, stats, battery, weather
+    case button, clock, volume, micLevel, micMeter, nowPlaying, player, timer, pomodoro, stats, battery, weather, calendar
 }
 
 public enum ActionKind: String, Codable, CaseIterable {
@@ -29,7 +29,7 @@ public struct Tile: Codable, Equatable {
     public var label: String?
     public var icon: String?
     public var action: ActionKind?
-    /// Meaning depends on the tile: an app name, a URL, a key combo, minutes, a time zone, "lat,lon".
+    /// Meaning depends on the tile: an app name, a URL, a key combo, minutes, a time zone, "lat,lon", calendar names.
     public var value: String?
     /// By name or bundle identifier. For keyboard shortcuts, the app to bring forward first. For links, the app whose icon to borrow.
     public var app: String?
@@ -203,7 +203,7 @@ public struct Board: Codable, Equatable {
             guard numbers ? Board.coordinates(value) != nil : value.trimmingCharacters(in: .whitespaces).count > 1, value.count <= 200 else {
                 throw BoardError("\"\(name)\" needs a place, like Chicago, IL.")
             }
-        case .volume, .micLevel, .micMeter, .nowPlaying, .player, .stats, .battery: break
+        case .volume, .micLevel, .micMeter, .nowPlaying, .player, .stats, .battery, .calendar: break
         }
     }
 

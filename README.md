@@ -44,6 +44,7 @@ Choose **Edit Board** from the menu. Add pages, drag tiles, pick a theme, and sa
 | Run a Shortcut from the Shortcuts app | Focus timer with breaks |
 | Dark mode, keep awake, lock, sleep, screen off, brightness, hide other apps, screenshots | CPU, memory and battery |
 | Go to another page | Weather |
+| Join your next meeting | Calendar |
 
 **Volume.** When a tablet changes the volume or mutes the speakers, a small display in the corner of the Mac shows the new level.
 
@@ -70,6 +71,8 @@ Swipe left or right to change page, or tap its name at the bottom.
 **Big logos.** Set a button's Icon size to **Whole button** to fill it with its icon and drop the label.
 
 **Ready-made buttons.** Lower in the "Does" menu are buttons for editing (copy, paste, undo), browser tabs, windows, Mission Control and the screen saver. Pick one and it fills in the shortcut, the icon and the label.
+
+**Calendar.** Your next meetings, from the Calendar app on your Mac, so it works with any account you have added there (Google, iCloud, Exchange). Type calendar names to show only those. The tile lights up five minutes before a meeting, and a **Join** button appears ten minutes before if the invitation has a Zoom, Meet, Teams, Webex, Slack or similar link. Tap anywhere else to open Calendar. Meetings you declined and all-day events are left out. macOS asks once whether Old Hand may see your calendars. It never changes them.
 
 **Meetings.** The "Does" menu has ready-made buttons for Zoom, Teams, Google Meet and Slack huddles. They press each app's default Mac shortcut, so if you changed yours, change the tile too.
 
@@ -110,6 +113,7 @@ The pad page is written in ES5 with no CSS grid or custom properties, aiming at 
 
 - Pairing is closed until you open it from the menu. Each code works once, lasts five minutes, and dies after five wrong guesses.
 - A tablet can only press buttons that exist on your board. It never receives the shortcut, text, link or app name behind a button, only an app's icon if you chose to show it.
+- The calendar tile sends tablets the title and times of your next meetings, and nothing else about them. The Mac opens the link itself, and only a secure link to a known meeting service.
 - The editor answers only to the Mac itself, with a key that changes every launch.
 - Requests from other websites, and hostnames that are not local, are refused.
 - **Traffic is plain HTTP unless you turn on HTTPS.** Without it, someone who can watch your network could copy a paired tablet's key and press your buttons.

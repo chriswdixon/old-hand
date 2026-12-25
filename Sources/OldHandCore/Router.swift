@@ -39,6 +39,9 @@ public struct Snapshot: Codable {
     public var weather: [String: Weather] = [:]
     /// Why a weather tile has nothing to show, by tile id.
     public var weatherProblems: [String: String] = [:]
+    /// The coming meetings, by tile id.
+    public var meetings: [String: [Meeting]] = [:]
+    public var meetingsProblem: String?
     public init() {}
 }
 
@@ -49,6 +52,8 @@ public protocol Machine: AnyObject {
     func setMicLevel(_ percent: Int) throws
     /// How loud the microphone is right now, 0 to 100.
     func meter() throws -> Int
+    /// Opens the link of a meeting the last snapshot listed.
+    func join(meeting id: String) throws
     func seek(to seconds: Int) throws
     /// A PNG, or nil if there is no such app.
     func icon(app: String) -> Data?
@@ -209,6 +214,7 @@ public final class Router {
         case ("POST", "/api/press"):
             struct Body: Decodable { let tile: String }
             guard let body = decode(Body.self, request), let tile = store.board.tile(body.tile) else { return .error(404, "That button is gone.") }
+            if tile.kind == .calendar { return attempt { try machine.perform(.openApp, value: "Calendar", app: nil) } }
             if tile.kind == .weather { return attempt { try machine.perform(.openApp, value: "Weather", app: nil) } }
             guard let action = tile.action, tile.kind == .button, action != .page else {
                 return .error(404, "That button is gone.")
@@ -228,6 +234,11 @@ public final class Router {
             guard let body = decode(Body.self, request), (0...100).contains(body.level) else { return .error(400, "Send a level from 0 to 100.") }
             guard store.board.kinds.contains(.micLevel) else { return .error(404, "This board has no microphone slider.") }
             return attempt { try machine.setMicLevel(body.level) }
+        case ("POST", "/api/join"):
+            struct Body: Decodable { let meeting: String }
+            guard let body = decode(Body.self, request) else { return .error(400, "Send a meeting.") }
+            guard store.board.kinds.contains(.calendar) else { return .error(404, "This board has no calendar.") }
+            return attempt { try machine.join(meeting: body.meeting) }
         case ("POST", "/api/meter"):
             guard store.board.kinds.contains(.micMeter) else { return .error(404, "This board has no microphone meter.") }
             var level = 0

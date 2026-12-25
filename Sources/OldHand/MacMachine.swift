@@ -17,6 +17,9 @@ final class MacMachine: Machine {
     private let stats = Stats()
     /// The cover of the current track, and where it came from. Guarded by the lock.
     private var art: (url: String, data: Data?)?
+    private let agenda = Agenda()
+    /// Where each listed meeting is held. Guarded by the lock.
+    private var links: [String: URL] = [:]
     private var batteries: [Battery] = [], batteriesRead = Date.distantPast
     private static let spotifyID = "com.spotify.client"
     private var awake: IOPMAssertionID?
@@ -295,7 +298,15 @@ final class MacMachine: Machine {
             }
             next.batteries = (stats.battery().map { [Battery(name: "This Mac", level: $0)] } ?? []) + batteries
         }
+        var held: [String: URL] = [:]
+        if kinds.contains(.calendar) {
+            let (events, problem) = agenda.upcoming()
+            next.meetingsProblem = problem
+            for tile in board.pages.flatMap(\.tiles) where tile.kind == .calendar { next.meetings[tile.id] = CalendarEvent.upcoming(events, calendars: tile.value) }
+            for event in events { if let link = event.link { held[event.id] = link } }
+        }
         lock.lock()
+        links = held
         next.weather = cached.weather
         next.weatherProblems = cached.weatherProblems
         cached = next
@@ -347,6 +358,12 @@ final class MacMachine: Machine {
             self.art = good ? data.map { (text, $0) } : nil
         }.resume()
         return nil
+    }
+
+    func join(meeting id: String) throws {
+        lock.lock(); let link = links[id]; lock.unlock()
+        guard let link else { throw BoardError("That meeting has no link to join.") }
+        DispatchQueue.main.async { NSWorkspace.shared.open(link) }
     }
 
     func artwork() -> Data? { lock.lock(); defer { lock.unlock() }; return art?.data }
@@ -474,6 +491,12 @@ final class DryMachine: Machine {
         }
     }
 
+    private let events: [CalendarEvent] = [(-40, 45, "Oscillator check-in", ""), (4, 30, "Weekly tone review with the whole orchestra", "https://meet.google.com/abc-defg-hij"),
+                                           (90, 60, "Lunch", ""), (1500, 30, "Tuning", "https://example.zoom.us/j/123"), (3000, 30, "Harmonics", "")].map {
+        let start = Date(timeIntervalSinceNow: Double($0.0) * 60)
+        return CalendarEvent(title: $0.2, calendar: "Work", start: start, end: start.addingTimeInterval(Double($0.1) * 60), texts: [$0.3])
+    }
+
     private var spot: Int {
         guard let now = state.now, let position = now.position, let at = now.at, let duration = now.duration else { return 0 }
         return min(duration, position + (now.playing ? Int(Date().timeIntervalSince1970 - at / 1000) : 0))
@@ -484,6 +507,7 @@ final class DryMachine: Machine {
     func artwork() -> Data? { Apps.icon(for: "Spotify") ?? Apps.icon(for: "Finder") }
     /// Reading an icon changes nothing, so a dry run shows the real ones.
     func icon(app: String) -> Data? { Apps.icon(for: app) }
+    func join(meeting id: String) throws { print("would join \(id)") }
     func meter() throws -> Int { Int(50 + 45 * sin(Date().timeIntervalSince1970 * 3)) }
     func setMicLevel(_ percent: Int) throws { print("would set mic \(percent)"); state.micLevel = max(1, percent) }
     func setVolume(_ percent: Int) throws { print("would set volume \(percent)"); state.volume = percent }
@@ -491,6 +515,7 @@ final class DryMachine: Machine {
     func snapshot(for board: Board) -> Snapshot {
         var s = state
         for tile in board.pages.flatMap(\.tiles) where tile.kind == .weather { s.weather[tile.id] = Weather(temperature: 21, code: 2, unit: "C", place: "Testville") }
+        for tile in board.pages.flatMap(\.tiles) where tile.kind == .calendar { s.meetings[tile.id] = CalendarEvent.upcoming(events, calendars: tile.value) }
         return s
     }
 }

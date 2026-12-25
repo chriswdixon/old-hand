@@ -13,6 +13,8 @@ final class FakeMachine: Machine {
     func artwork() -> Data? { Data([0xFF, 0xD8, 1]) }
     var mic = 0, fails = false
     func meter() throws -> Int { 42 }
+    var joined: [String] = []
+    func join(meeting id: String) throws { joined.append(id) }
     func setMicLevel(_ percent: Int) throws { mic = percent }
     func setVolume(_ percent: Int) throws { volume = percent }
     func snapshot(for board: Board) -> Snapshot { Snapshot() }
@@ -144,6 +146,37 @@ struct Rig {
         }
         #expect(rig.send("POST", "/api/layout", try body("walnut"), headers: headers).status == 200 && rig.store.board.theme == "walnut")
         #expect(rig.send("POST", "/api/layout", try body("../x"), headers: headers).status == 422 && rig.store.board.theme == "walnut")
+    }
+    @Test func calendarOpensAndJoins() throws {
+        let rig = try Rig(), headers = try rig.paired()
+        #expect(rig.send("POST", "/api/join", #"{"meeting":"a"}"#, headers: headers).status == 404)
+        var board = rig.store.board
+        board.pages[0].tiles = [Tile("c", 0, 0, 2, 1, .calendar, value: "Secret project")]
+        try rig.store.save(board)
+        #expect(rig.store.board.redacted().pages[0].tiles[0].value == nil)
+        #expect(rig.send("POST", "/api/join", #"{"meeting":"a"}"#).status == 401 && rig.machine.joined.isEmpty)
+        #expect(rig.send("POST", "/api/join", #"{"meeting":"a"}"#, headers: headers).status == 200 && rig.machine.joined == ["a"])
+        #expect(rig.send("POST", "/api/press", #"{"tile":"c"}"#, headers: headers).status == 200 && rig.machine.performed.map(\.1) == ["Calendar"])
+    }
+    @Test func onlyMeetingServicesCount() {
+        func link(_ text: String) -> String? { CalendarEvent(title: "", calendar: "", start: Date(), end: Date(), texts: ["Room 4", text]).link?.absoluteString }
+        #expect(link("Join with Google Meet: https://meet.google.com/abc-defg-hij\nor call") == "https://meet.google.com/abc-defg-hij")
+        #expect(link("<a href=\"https://acme.zoom.us/j/99?pwd=x\">Zoom</a>") == "https://acme.zoom.us/j/99?pwd=x")
+        #expect(link("Agenda https://example.com/a then https://teams.microsoft.com/l/meetup-join/1") == "https://teams.microsoft.com/l/meetup-join/1")
+        for bad in ["http://zoom.us/j/1", "https://zoom.us.evil.com/j/1", "https://evilzoom.us/j/1", "https://zoom.us@evil.com/j/1", "https://evil.com/?u=https://zoom.us/j/1", "file:///zoom.us/j/1", "https://zoom.us"] {
+            #expect(link(bad) == nil, "\(bad)")
+        }
+    }
+    @Test func upcomingLeavesOutTheNoise() {
+        let now = Date()
+        func event(_ title: String, _ from: Double, _ minutes: Double, _ calendar: String = "Work", allDay: Bool = false, declined: Bool = false, link: String = "") -> CalendarEvent {
+            CalendarEvent(title: title, calendar: calendar, start: now.addingTimeInterval(from * 60), end: now.addingTimeInterval((from + minutes) * 60), allDay: allDay, declined: declined, texts: [link])
+        }
+        let events = [event("Later", 60, 30), event("Over", -60, 30), event("Running", -10, 30), event("Holiday", 0, 600, allDay: true), event("No", 5, 30, declined: true),
+                      event("Away", -60, 3000), event("Twice", 20, 30, "Home"), event("Twice", 20, 30, link: "https://zoom.us/j/1")]
+        let all = CalendarEvent.upcoming(events, calendars: nil, now: now)
+        #expect(all.map(\.title) == ["Running", "Twice", "Later"] && all[1].joins && !all[0].joins)
+        #expect(CalendarEvent.upcoming(events, calendars: " home , other", now: now).map(\.title) == ["Twice"])
     }
     @Test func weatherOpensItsApp() throws {
         let rig = try Rig(), headers = try rig.paired()

@@ -5,7 +5,7 @@ const admin = location.hash.slice(1) || sessionStorage.getItem('oldhand.admin') 
 sessionStorage.setItem('oldhand.admin', admin);
 history.replaceState(null, '', location.pathname);
 
-const KINDS = { button: 'A button', clock: 'Clock', volume: 'Volume slider', micLevel: 'Microphone level slider', micMeter: 'Live microphone meter', nowPlaying: 'Now playing', player: 'Spotify player', battery: 'Batteries and AirPods', timer: 'Timer', pomodoro: 'Focus timer with breaks', stats: 'Mac stats', weather: 'Weather' };
+const KINDS = { button: 'A button', clock: 'Clock', volume: 'Volume slider', micLevel: 'Microphone level slider', micMeter: 'Live microphone meter', nowPlaying: 'Now playing', player: 'Spotify player', battery: 'Batteries and AirPods', timer: 'Timer', pomodoro: 'Focus timer with breaks', stats: 'Mac stats', weather: 'Weather', calendar: 'Calendar, next meetings' };
 const ACTION_GROUPS = {
   Sound: { playPause: 'Play or pause', next: 'Next track', previous: 'Previous track', volumeUp: 'Volume up', volumeDown: 'Volume down', setVolume: 'Set volume to',
     muteToggle: 'Mute speakers', micToggle: 'Mute microphone', soundOutput: 'Switch sound output' },
@@ -30,7 +30,7 @@ const VALUES = {
   quitApp: ['App name', 'Safari'], openFolder: ['Folder', '~/Downloads'],
   openApp: ['App name', 'Safari'], openURL: ['Link', 'https://example.com'], keys: ['Shortcut', 'cmd+shift+4'], typeText: ['Text to type', ''],
   shortcut: ['Shortcut name', 'As named in the Shortcuts app'], page: ['Page', ''], clock: ['Time zone (blank for this Mac)', 'Europe/Paris'],
-  timer: ['Minutes', '5'], pomodoro: ['Minutes of focus', '25'], weather: ['City, state', 'Chicago, IL'],
+  timer: ['Minutes', '5'], pomodoro: ['Minutes of focus', '25'], weather: ['City, state', 'Chicago, IL'], calendar: ['Calendars to show (blank for all)', 'Work, Home'],
 };
 // Each vendor's own Mac defaults. Meet lives in a browser tab, so there is no app to bring forward.
 const MEETINGS = {
@@ -153,7 +153,7 @@ function fill() {
   f.kind.value = t.kind; f.action.value = t.action || 'playPause'; f.label.value = t.label || ''; f.icon.value = t.icon || ''; f.file.value = ''; f.w.value = t.w; f.h.value = t.h;
   const button = t.kind === 'button', spec = VALUES[button ? t.action : t.kind], toPage = button && t.action === 'page';
   form.querySelectorAll('[data-for=action],[data-for=icon]').forEach((e) => { e.hidden = !button; });
-  form.querySelector('[data-for=label]').hidden = ['nowPlaying', 'player', 'stats', 'battery'].includes(t.kind);
+  form.querySelector('[data-for=label]').hidden = ['nowPlaying', 'player', 'stats', 'battery', 'calendar'].includes(t.kind);
   f.iconSize.value = t.iconSize || '';
   const app = form.querySelector('[data-for=app]'); app.hidden = !(button && ['keys', 'openURL'].includes(t.action)); f.app.value = t.app || '';
   app.querySelector('span').textContent = t.action === 'openURL' ? 'Use the logo of this app (blank for none)' : 'In this app (blank for whichever is in front)';
@@ -200,7 +200,7 @@ $('#tile-form').oninput = (e) => {
   if (name === 'kind' || (name === 'action' && value === 'page')) noOff(t);
   if (name === 'kind') { delete t.value; delete t.icon; delete t.label; delete t.action; delete t.app; delete t.iconSize; if (value === 'button') { t.action = 'playPause'; t.icon = 'play'; t.label = 'Play'; } fill(); }
   if (name === 'action') { delete t.value; delete t.app; t.icon = SUGGESTED[value]; t.label = ACTIONS[value]; if (value === 'page') t.value = board.pages[0].id; fill(); }
-  if (name === 'kind') { const [w, h] = { player: [3, 2], battery: [2, 1], micLevel: [1, 2] }[value] || [t.w, t.h]; if (fits(t, t.x, t.y, w, h)) { t.w = w; t.h = h; fill(); } }
+  if (name === 'kind') { const [w, h] = { player: [3, 2], battery: [2, 1], calendar: [2, 1], micLevel: [1, 2] }[value] || [t.w, t.h]; if (fits(t, t.x, t.y, w, h)) { t.w = w; t.h = h; fill(); } }
   changed();
 };
 $('#tile-form').onsubmit = $('#page-form').onsubmit = (e) => { e.preventDefault(); save(); };

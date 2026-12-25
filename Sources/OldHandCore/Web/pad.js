@@ -398,6 +398,45 @@
         setText(sub, problem || (name ? name + ', ' : '') + (w ? sky(w.code) : 'waiting'));
       };
     },
+    calendar: function (tile, el) {
+      var middle = make('div', 'middle', el), drawn = null, items = [];
+      el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Next meetings'); el.style.cursor = 'pointer';
+      onTap(el, function (e) { if (!e.target || !/join/.test(e.target.className)) { act('POST', '/api/press', { tile: tile.id }); } });
+      function clock(ms, offset) { var d = new Date(ms + offset * 1000); return two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()); }
+      function when(m) {
+        var wait = Math.ceil((m.start - now()) / 60000), day = Math.floor((m.start / 1000 + m.offset) / 86400) - Math.floor((now() / 1000 + m.offset) / 86400);
+        if (wait <= 0) { return 'Now, until ' + clock(m.end, m.offset); }
+        return (day === 0 ? '' : day === 1 ? 'Tomorrow ' : DAYS[new Date(m.start + m.offset * 1000).getUTCDay()].slice(0, 3) + ' ') + clock(m.start, m.offset) + (wait <= 60 ? ', in ' + wait + ' min' : '');
+      }
+      function item(m, first, wide) {
+        var box = make('div', first ? 'meeting' : 'meeting later', middle), join = m.joins && m.start - now() < 600000;
+        make('div', 'track', box, m.title);
+        if (join) {
+          toggle(box, 'joins', wide);
+          var button = make('button', 'join', box, 'Join');
+          button.type = 'button'; button.setAttribute('aria-label', 'Join ' + m.title);
+          onTap(button, function () { act('POST', '/api/join', { meeting: m.id }); });
+        }
+        return { m: m, sub: box.insertBefore(make('div', 'sub', box), box.childNodes[1] || null) };
+      }
+      return function () {
+        var list = (state.machine.meetings[tile.id] || []).filter(function (m) { return m.end > now(); }), lead = 0, problem = state.machine.meetingsProblem;
+        /* The one to walk into: the latest that has begun or is about to. Otherwise whatever is next. */
+        list.forEach(function (m, i) { if (m.start - now() < 600000) { lead = i; } });
+        if (lead) { list.unshift(list.splice(lead, 1)[0]); }
+        var wide = el.offsetWidth >= 220, room = Math.max(1, 1 + Math.floor((el.offsetHeight - (wide ? 114 : 154)) / 50));
+        list = list.slice(0, room);
+        var key = [wide, problem].concat(list.map(function (m) { return m.id + (m.joins && m.start - now() < 600000); })).join('|');
+        if (key !== drawn) {
+          drawn = key; middle.innerHTML = '';
+          items = list.map(function (m, i) { return item(m, i === 0, wide); });
+          if (!list.length) { make('div', 'track', middle, problem ? 'Calendar' : 'All clear'); make('div', 'sub wrap', middle, problem || 'Nothing in the next 7 days'); }
+        }
+        items.forEach(function (i) { setText(i.sub, when(i.m)); });
+        /* Lights up from five minutes before until five minutes in. */
+        toggle(el, 'on', list.length > 0 && Math.abs(list[0].start - now()) < 300000);
+      };
+    },
     timer: function (tile, el) { return countdown(tile, el, [[parseInt(tile.value, 10) || 5, tile.label || 'Timer']]); },
     pomodoro: function (tile, el) { return countdown(tile, el, [[parseInt(tile.value, 10) || 25, tile.label || 'Focus'], [5, 'Break']]); }
   };
